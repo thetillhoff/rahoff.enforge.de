@@ -53,7 +53,7 @@
 						<a class="element" href="/Elektroauto"> ⚡ Elektroauto </a>
 						<a
 							class="element"
-							href="mailto:rahoff@email.de?subject=[rahoff.enforge.de] Anfrage"
+							href="mailto:rahoff@email.de?subject=[rahoff.netlify.app] Anfrage"
 							target="_blank"
 							rel="noopener nofollow noreferrer"
 						>
@@ -74,7 +74,7 @@
 				<a href="/Skulpturen"> 🔨 Skulpturen </a>
 				<a href="/Elektroauto"> ⚡ Elektroauto </a>
 				<a
-					href="mailto:rahoff@email.de?subject=[rahoff.enforge.de] Anfrage"
+					href="mailto:rahoff@email.de?subject=[rahoff.netlify.app] Anfrage"
 					target="_blank"
 					rel="noopener nofollow noreferrer"
 				>

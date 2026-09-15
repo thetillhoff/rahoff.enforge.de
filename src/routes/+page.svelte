@@ -30,7 +30,7 @@
 		<br /><br />
 		Hier findest Du Bilder und Beschreibungen meiner Werke - wenn Dir etwas besonders gut gefällt oder
 		Du mehr wissen möchtest, freue ich mich auf
-		<a href="mailto:rahoff@email.de?subject=[rahoff.enforge.de] Anfrage">✉ Deine Nachricht</a>!
+		<a href="mailto:rahoff@email.de?subject=[rahoff.netlify.app] Anfrage">✉ Deine Nachricht</a>!
 	</p>
 </Container>
 
