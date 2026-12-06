@@ -57,6 +57,7 @@ CREATE TABLE photos (
   position INTEGER NOT NULL,
   rotation INTEGER NOT NULL DEFAULT 0,
   crop_json TEXT,
+  deleted_with_block INTEGER, -- set when a block trashed this photo; a block restore brings it back
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER
 );
