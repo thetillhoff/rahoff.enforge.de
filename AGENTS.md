@@ -37,4 +37,13 @@ Versions are pinned here because Renovate does not see them.
 
 | Library | Version | File |
 | ------- | ------- | ---- |
-| (added in the edit UI tasks) | | |
+| SortableJS | 1.15.7 | `server/web/static/vendor/sortable.min.js` |
+| Cropper.js | 1.7.0 | `server/web/static/vendor/cropper.min.js`, `cropper.min.css` |
+
+## Browser tests
+
+`server/e2e/edit.js` tests the edit mode with a virtual passkey. It is not part of `go test`.
+
+1. Seed a data directory, start the binary with `ORIGIN=http://localhost:8099`, and create an invite: `rahoff invite <name>`.
+2. Run the script in the Playwright image (skill `playwright-bazzite`) with `INVITE_URL` set and the photo folder mounted at `/photos/Trauer`.
+3. Use a fresh data directory for each run: the script changes content.

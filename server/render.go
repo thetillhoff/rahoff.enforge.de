@@ -14,6 +14,8 @@ import (
 type PhotoView struct {
 	URL, Srcset, Large, Alt, Sizes string
 	W, H                           int
+	ID                             int64
+	MaxW                           int // width of the largest version, for the banner size hint
 }
 
 type CardView struct {
@@ -29,6 +31,7 @@ type GridView struct {
 
 type BlockView struct {
 	ID     int64
+	Edit   bool // set for editors: the block gets a wrapper with data attributes
 	Type   string
 	Banner *PhotoView
 	// Caption belongs to the banner.
@@ -111,7 +114,7 @@ WHERE f.photo_id = ? AND f.state = 'ready' AND f.width > 0 AND p.deleted_at IS N
 	def := pick(800)
 	return &PhotoView{
 		URL: u(def.w), Srcset: strings.Join(srcset, ", "), Large: u(pick(1600).w),
-		Alt: alt, Sizes: sizes, W: def.w, H: def.h,
+		Alt: alt, Sizes: sizes, W: def.w, H: def.h, ID: photoID, MaxW: vers[len(vers)-1].w,
 	}, nil
 }
 
