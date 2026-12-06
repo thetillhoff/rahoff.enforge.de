@@ -1,0 +1,314 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func get(a *App, path string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("GET", path, nil)
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	a.routes().ServeHTTP(rec, req)
+	return rec
+}
+
+func pageURL(p Page) string { return fmt.Sprintf("/%d-%s", p.ID, p.Slug) }
+
+func visible(t *testing.T, s *Store, parent int64, kind, title string) Page {
+	t.Helper()
+	p := mk(t, s, parent, kind, title)
+	if err := s.setVisible(bg, p.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	p, _ = s.page(bg, p.ID)
+	return p
+}
+
+func editorCookie(t *testing.T, a *App) *http.Cookie {
+	t.Helper()
+	tok, _ := a.store.createInvite(bg, "editor")
+	u, err := a.store.consumeInvite(bg, tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _, err := a.store.newSession(bg, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &http.Cookie{Name: sessionCookie, Value: st}
+}
+
+func TestRootRenders(t *testing.T) {
+	a := newAuthApp(t)
+	visible(t, a.store, 1, "category", "Schmuck")
+	rec := get(a, "/")
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(body, "<title>RaHoff</title>") || !strings.Contains(body, `lang="de"`) {
+		t.Fatalf("%d\n%s", rec.Code, body)
+	}
+	if !strings.Contains(body, ">Schmuck</a>") || !strings.Contains(body, `href="mailto:x@y.de"`) {
+		t.Fatalf("menu or contact link missing:\n%s", body)
+	}
+}
+
+func TestWrongSlugRedirects(t *testing.T) {
+	a := newAuthApp(t)
+	p := visible(t, a.store, 1, "piece", "Silberring Trauer")
+	for _, path := range []string{fmt.Sprintf("/%d-falsch", p.ID), fmt.Sprintf("/%d", p.ID)} {
+		rec := get(a, path)
+		if rec.Code != 301 || rec.Header().Get("Location") != pageURL(p) {
+			t.Fatalf("%s: %d %q", path, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	if rec := get(a, pageURL(p)); rec.Code != 200 {
+		t.Fatalf("canonical: %d", rec.Code)
+	}
+}
+
+func TestHiddenPageIs404ForVisitor(t *testing.T) {
+	a := newAuthApp(t)
+	p := mk(t, a.store, 1, "piece", "Geheim")
+	if rec := get(a, pageURL(p)); rec.Code != 404 || !strings.Contains(rec.Body.String(), "Seite nicht gefunden") {
+		t.Fatalf("%d", rec.Code)
+	}
+}
+
+func TestHiddenParentHidesChildDirectURL(t *testing.T) {
+	a := newAuthApp(t)
+	parent := mk(t, a.store, 1, "category", "Eltern")
+	child := visible(t, a.store, parent.ID, "piece", "Kind")
+	if rec := get(a, pageURL(child)); rec.Code != 404 {
+		t.Fatalf("child of hidden parent: %d", rec.Code)
+	}
+}
+
+func TestHiddenPageVisibleForEditor(t *testing.T) {
+	a := newAuthApp(t)
+	p := mk(t, a.store, 1, "piece", "Geheim")
+	rec := get(a, pageURL(p), editorCookie(t, a))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "versteckt") {
+		t.Fatalf("%d", rec.Code)
+	}
+}
+
+func TestTrashedPageIs404ForEditor(t *testing.T) {
+	a := newAuthApp(t)
+	p := visible(t, a.store, 1, "piece", "Weg")
+	a.store.trashPage(bg, p.ID)
+	if rec := get(a, pageURL(p), editorCookie(t, a)); rec.Code != 404 {
+		t.Fatalf("%d", rec.Code)
+	}
+}
+
+func TestMenuSkipsHidden(t *testing.T) {
+	a := newAuthApp(t)
+	visible(t, a.store, 1, "category", "Sichtbar")
+	mk(t, a.store, 1, "category", "Verborgen")
+	body := get(a, "/").Body.String()
+	if !strings.Contains(body, ">Sichtbar</a>") || strings.Contains(body, "Verborgen") {
+		t.Fatalf("menu:\n%s", body)
+	}
+}
+
+func TestGridRespectsColumnsAndAlign(t *testing.T) {
+	a := newAuthApp(t)
+	cat := visible(t, a.store, 1, "category", "Ringe")
+	bs, _ := a.store.blocks(bg, cat.ID)
+	if err := a.store.updateBlock(bg, bs[1].ID, GridData{Desktop: 4, Phone: 1, Align: "center", Source: "children"}); err != nil {
+		t.Fatal(err)
+	}
+	visible(t, a.store, cat.ID, "piece", "Eins")
+	body := get(a, pageURL(cat)).Body.String()
+	for _, class := range []string{"grid--d4", "grid--p1", "grid--center"} {
+		if !strings.Contains(body, class) {
+			t.Fatalf("%s missing:\n%s", class, body)
+		}
+	}
+}
+
+func TestGridListsVisibleChildrenWithCount(t *testing.T) {
+	a := newAuthApp(t)
+	cat := visible(t, a.store, 1, "category", "Ringe")
+	sub := visible(t, a.store, cat.ID, "category", "Silber")
+	visible(t, a.store, sub.ID, "piece", "Ring A")
+	visible(t, a.store, sub.ID, "piece", "Ring B")
+	mk(t, a.store, sub.ID, "piece", "Ring versteckt")
+	body := get(a, pageURL(cat)).Body.String()
+	if !strings.Contains(body, `href="`+pageURL(sub)+`"`) {
+		t.Fatalf("child card missing:\n%s", body)
+	}
+	if !strings.Contains(body, "2 Werke") {
+		t.Fatalf("count of visible pieces missing:\n%s", body)
+	}
+	if strings.Contains(body, "Ring versteckt") {
+		t.Fatal("hidden page leaked")
+	}
+}
+
+func TestPickedGridAndCard(t *testing.T) {
+	a := newAuthApp(t)
+	one := visible(t, a.store, 1, "piece", "Eins")
+	two := mk(t, a.store, 1, "piece", "Versteckt")
+	root := 1
+	bs, _ := a.store.blocks(bg, int64(root))
+	var textID int64
+	for _, b := range bs {
+		if b.Type == BlockText {
+			textID = b.ID
+		}
+	}
+	_ = textID
+	if _, err := a.store.addBlock(bg, 1, BlockGrid, GridData{Source: "picked", PageIDs: []int64{one.ID, two.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.store.addBlock(bg, 1, BlockCard, CardData{PageID: one.ID}); err != nil {
+		t.Fatal(err)
+	}
+	body := get(a, "/").Body.String()
+	if strings.Count(body, `href="`+pageURL(one)+`"`) < 3 { // menu + grid + card
+		t.Fatalf("picked grid or card missing:\n%s", body)
+	}
+	if strings.Contains(body, "Versteckt") {
+		t.Fatal("hidden picked page leaked")
+	}
+}
+
+func TestMailtoSubjectEncoded(t *testing.T) {
+	a := newAuthApp(t)
+	p := visible(t, a.store, 1, "piece", "Ring & Co")
+	body := get(a, pageURL(p)).Body.String()
+	if !strings.Contains(body, "subject=Anfrage%3A%20Ring%20%26%20Co") {
+		t.Fatalf("mailto subject:\n%s", body)
+	}
+	if !strings.Contains(body, ">x@y.de<") {
+		t.Fatal("the address must also appear as text")
+	}
+}
+
+func TestTextBlockSanitizedOnRender(t *testing.T) {
+	a := newAuthApp(t)
+	p := visible(t, a.store, 1, "piece", "Text")
+	bs, _ := a.store.blocks(bg, p.ID)
+	// A value that bypassed validation, for example from an older version of the program.
+	if _, err := a.store.db.Exec(`UPDATE blocks SET data = ? WHERE id = ?`, `{"html":"<p>ok</p><script>alert(1)</script><img src=x onerror=y>"}`, bs[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	body := get(a, pageURL(p)).Body.String()
+	if strings.Contains(body, "<script>alert") || strings.Contains(body, "onerror") || !strings.Contains(body, "<p>ok</p>") {
+		t.Fatalf("unsanitized:\n%s", body)
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	a := newAuthApp(t)
+	h := get(a, "/").Header()
+	for k, want := range map[string]string{
+		"X-Content-Type-Options": "nosniff",
+		"Referrer-Policy":        "strict-origin-when-cross-origin",
+	} {
+		if h.Get(k) != want {
+			t.Errorf("%s = %q", k, h.Get(k))
+		}
+	}
+	csp := h.Get("Content-Security-Policy")
+	for _, part := range []string{"default-src 'self'", "object-src 'none'", "frame-ancestors 'none'"} {
+		if !strings.Contains(csp, part) {
+			t.Errorf("CSP lacks %q: %s", part, csp)
+		}
+	}
+	if !strings.Contains(h.Get("Strict-Transport-Security"), "max-age") {
+		t.Error("HSTS missing")
+	}
+}
+
+func TestMediaImmutableCacheAndVisibility(t *testing.T) {
+	a := newAuthApp(t)
+	p := visible(t, a.store, 1, "piece", "Foto")
+	ph := uploadTestPhoto(t, a.store, p.ID, "gallery")
+	url := fmt.Sprintf("/media/%d/800.webp", ph.ID)
+	rec := get(a, url)
+	if rec.Code != 200 || !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") || rec.Header().Get("Content-Type") != "image/webp" {
+		t.Fatalf("%d %v", rec.Code, rec.Header())
+	}
+	a.store.setVisible(bg, p.ID, false)
+	if rec := get(a, url); rec.Code != 404 {
+		t.Fatalf("hidden page photo for a visitor: %d", rec.Code)
+	}
+	if rec := get(a, url, editorCookie(t, a)); rec.Code != 200 {
+		t.Fatalf("hidden page photo for an editor: %d", rec.Code)
+	}
+	if rec := get(a, "/media/999999/800.webp"); rec.Code != 404 {
+		t.Fatalf("unknown photo: %d", rec.Code)
+	}
+	if rec := get(a, "/media/abc/800.webp"); rec.Code != 404 {
+		t.Fatalf("bad id: %d", rec.Code)
+	}
+}
+
+func TestImageHasSizeSrcsetAndAlt(t *testing.T) {
+	a := newAuthApp(t)
+	p := visible(t, a.store, 1, "piece", "Foto")
+	uploadTestPhoto(t, a.store, p.ID, "gallery")
+	body := get(a, pageURL(p)).Body.String()
+	img := regexp.MustCompile(`<img[^>]+>`).FindAllString(body, -1)
+	var found bool
+	for _, tag := range img {
+		if strings.Contains(tag, "/media/") {
+			found = true
+			for _, attr := range []string{"width=", "height=", "srcset=", "sizes=", "alt="} {
+				if !strings.Contains(tag, attr) {
+					t.Errorf("%s missing in %s", attr, tag)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no photo in page:\n%s", body)
+	}
+}
+
+func TestOldRoutesAre404(t *testing.T) {
+	a := newAuthApp(t)
+	for _, path := range []string{"/Schmuck", "/Schmuck/Ringe", "/Bilder", "/Elektroauto/", "/nope/nope"} {
+		if rec := get(a, path); rec.Code != 404 {
+			t.Errorf("%s: %d", path, rec.Code)
+		}
+	}
+}
+
+func TestLegalPages(t *testing.T) {
+	a := newAuthApp(t)
+	imp := get(a, "/impressum")
+	if imp.Code != 200 || !strings.Contains(imp.Body.String(), "§ 5 DDG") || !strings.Contains(imp.Body.String(), "Rainer Hoffmann") {
+		t.Fatalf("impressum %d", imp.Code)
+	}
+	dsg := get(a, "/datenschutz")
+	if dsg.Code != 200 || !strings.Contains(dsg.Body.String(), "Cloudflare") || !strings.Contains(dsg.Body.String(), "90 Tage") {
+		t.Fatalf("datenschutz %d", dsg.Code)
+	}
+}
+
+func TestRobots(t *testing.T) {
+	a := newAuthApp(t)
+	rec := get(a, "/robots.txt")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Disallow: /api/") {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPagesCarryLangAndViewport(t *testing.T) {
+	a := newAuthApp(t)
+	body := get(a, "/").Body.String()
+	for _, want := range []string{`<meta name="viewport"`, `<main id="main"`, `href="#main"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("%s missing", want)
+		}
+	}
+}

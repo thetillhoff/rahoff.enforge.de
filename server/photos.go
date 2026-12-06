@@ -243,7 +243,7 @@ func renderVersions(src image.Image, rotation int, crop *Crop) (map[int][]byte, 
 	cw, ch := img.Bounds().Dx(), img.Bounds().Dy()
 	sizes := map[int]bool{min(cw, srcMaxSide): true}
 	for _, w := range photoWidths {
-		if w < cw {
+		if float64(w) < 0.95*float64(cw) { // a version within 5% of the full width adds nothing
 			sizes[w] = true
 		}
 	}
@@ -298,6 +298,25 @@ type pendingFile struct {
 	id   int64
 	path string
 	data []byte
+}
+
+func (s *Store) reservePending(ctx context.Context, tx *sql.Tx, photoID int64, width, height int, rel string, data []byte) (pendingFile, error) {
+	fid, err := s.reserveFile(ctx, tx, photoID, width, rel)
+	if err != nil {
+		return pendingFile{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE files SET height = ? WHERE id = ?`, height, fid); err != nil {
+		return pendingFile{}, err
+	}
+	return pendingFile{fid, rel, data}, nil
+}
+
+func webpHeight(data []byte) int {
+	cfg, err := webp.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return 0
+	}
+	return cfg.Height
 }
 
 func (s *Store) writeAndMark(ctx context.Context, files []pendingFile) error {
@@ -357,18 +376,17 @@ func (s *Store) addPhoto(ctx context.Context, pageID int64, role string, r io.Re
 	id, _ := res.LastInsertId()
 	var files []pendingFile
 	srcPath := fmt.Sprintf("photos/%d/src.webp", id)
-	fid, err := s.reserveFile(ctx, tx, id, 0, srcPath)
+	f, err := s.reservePending(ctx, tx, id, 0, img.Bounds().Dy(), srcPath, srcData)
 	if err != nil {
 		return Photo{}, err
 	}
-	files = append(files, pendingFile{fid, srcPath, srcData})
+	files = append(files, f)
 	for w, data := range versions {
-		p := derivedPath(id, w)
-		fid, err := s.reserveFile(ctx, tx, id, w, p)
+		f, err := s.reservePending(ctx, tx, id, w, webpHeight(data), derivedPath(id, w), data)
 		if err != nil {
 			return Photo{}, err
 		}
-		files = append(files, pendingFile{fid, p, data})
+		files = append(files, f)
 	}
 	if err := s.touch(ctx, tx, pageID); err != nil {
 		return Photo{}, err
@@ -427,12 +445,11 @@ func (s *Store) updatePhoto(ctx context.Context, id int64, rotation int, crop *C
 	}
 	var files []pendingFile
 	for w, data := range versions {
-		path := derivedPath(id, w)
-		fid, err := s.reserveFile(ctx, tx, id, w, path)
+		f, err := s.reservePending(ctx, tx, id, w, webpHeight(data), derivedPath(id, w), data)
 		if err != nil {
 			return err
 		}
-		files = append(files, pendingFile{fid, path, data})
+		files = append(files, f)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE photos SET rotation = ?, crop_json = ?, updated_at = ? WHERE id = ?`,
 		rotation, cropJSON, s.now().Unix(), id); err != nil {

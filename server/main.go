@@ -85,6 +85,12 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.Handle("GET /static/", staticHandler())
+	mux.HandleFunc("GET /robots.txt", robots)
+	mux.HandleFunc("GET /media/{id}/{file}", a.media)
+	mux.HandleFunc("GET /impressum", a.legal("impressum", "Impressum"))
+	mux.HandleFunc("GET /datenschutz", a.legal("datenschutz", "Datenschutz"))
+	mux.HandleFunc("GET /{$}", a.rootPage)
+	mux.HandleFunc("GET /{idslug}", a.pageByAddress)
 
 	mux.HandleFunc("GET /anmelden", func(w http.ResponseWriter, r *http.Request) { a.authPage(w, "login", "") })
 	mux.HandleFunc("GET /einladung/{token}", func(w http.ResponseWriter, r *http.Request) {
@@ -97,7 +103,9 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /api/session", a.sessionInfo)
 	mux.Handle("POST /api/logout", a.requireUser(http.HandlerFunc(a.logout)))
 	a.lockRoutes(mux)
-	return a.sameSiteOnly(mux)
+	// Unknown paths with more than one segment get the German 404 page.
+	mux.HandleFunc("/", a.notFound)
+	return securityHeaders(a.optionalSession(a.sameSiteOnly(mux)))
 }
 
 func serve(cfg Config) error {

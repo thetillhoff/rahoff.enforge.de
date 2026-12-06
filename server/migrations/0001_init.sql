@@ -68,6 +68,7 @@ CREATE TABLE files (
   photo_id INTEGER REFERENCES photos(id) ON DELETE SET NULL,
   path TEXT NOT NULL UNIQUE,
   width INTEGER NOT NULL DEFAULT 0, -- 0 is the source version
+  height INTEGER NOT NULL DEFAULT 0,
   state TEXT NOT NULL CHECK (state IN ('pending', 'ready', 'deleting')),
   created_at INTEGER NOT NULL
 );
@@ -97,3 +98,7 @@ CREATE INDEX photos_page ON photos(page_id, position);
 
 INSERT INTO pages(id, parent_id, kind, title, slug, position, visible, updated_at)
 VALUES (1, NULL, 'category', 'Start', '', 0, 1, 0);
+
+INSERT INTO blocks(page_id, type, position, data) VALUES
+  (1, 'text', 0, '{"html":""}'),
+  (1, 'grid', 1, '{"desktop":3,"phone":2,"align":"left","source":"children","page_ids":null}');

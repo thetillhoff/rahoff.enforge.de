@@ -1,0 +1,215 @@
+package main
+
+import (
+	"embed"
+	"errors"
+	"fmt"
+	"html/template"
+	"net/http"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+//go:embed web/templates
+var templateFiles embed.FS
+
+var templates = func() map[string]*template.Template {
+	m := map[string]*template.Template{}
+	for _, name := range []string{"page", "notfound", "impressum", "datenschutz"} {
+		m[name] = template.Must(template.ParseFS(templateFiles, "web/templates/layout.html", "web/templates/"+name+".html"))
+	}
+	return m
+}()
+
+const csp = "default-src 'self'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+
+// securityHeaders sets the headers of every response.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", csp)
+		h.Set("Strict-Transport-Security", "max-age=31536000")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (a *App) render(w http.ResponseWriter, r *http.Request, status int, name string, d PageData) {
+	menu, err := a.menu(r, d.Page)
+	if err != nil {
+		http.Error(w, "internal server error", 500)
+		return
+	}
+	d.Menu, d.ContactEmail = menu, a.cfg.ContactEmail
+	if d.Mailto == "" {
+		d.Mailto = mailtoURL(a.cfg.ContactEmail, "")
+	}
+	_, d.Editor = sessionFrom(r.Context())
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if d.Editor {
+		w.Header().Set("Cache-Control", "private, no-store")
+	}
+	w.WriteHeader(status)
+	if err := templates[name].ExecuteTemplate(w, "layout", d); err != nil {
+		fmt.Fprintf(os.Stderr, "render %s: %v\n", name, err)
+	}
+}
+
+// menu lists the visible top-level pages. The page itself or its top-level ancestor is current.
+func (a *App) menu(r *http.Request, current *Page) ([]MenuItem, error) {
+	top, err := a.store.children(r.Context(), 1, false)
+	if err != nil {
+		return nil, err
+	}
+	var currentTop int64
+	if current != nil {
+		chain, err := a.store.ancestors(r.Context(), current.ID)
+		if err != nil {
+			return nil, err
+		}
+		chain = append(chain, *current)
+		if len(chain) > 1 {
+			currentTop = chain[1].ID
+		}
+	}
+	var out []MenuItem
+	for _, p := range top {
+		out = append(out, MenuItem{URL: pagePath(p), Title: p.Title, Current: p.ID == currentTop})
+	}
+	return out, nil
+}
+
+func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, http.StatusNotFound, "notfound", PageData{DocTitle: "Seite nicht gefunden – RaHoff", NoIndex: true})
+}
+
+var idSlug = regexp.MustCompile(`^([0-9]{1,18})(?:-.*)?$`)
+
+func (a *App) rootPage(w http.ResponseWriter, r *http.Request) {
+	a.showPage(w, r, 1)
+}
+
+func (a *App) pageByAddress(w http.ResponseWriter, r *http.Request) {
+	m := idSlug.FindStringSubmatch(r.PathValue("idslug"))
+	if m == nil {
+		a.notFound(w, r)
+		return
+	}
+	id, _ := strconv.ParseInt(m[1], 10, 64)
+	a.showPage(w, r, id)
+}
+
+func (a *App) showPage(w http.ResponseWriter, r *http.Request, id int64) {
+	ctx := r.Context()
+	p, err := a.store.page(ctx, id)
+	if errors.Is(err, ErrNotFound) || (err == nil && p.DeletedAt != nil) {
+		a.notFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, "internal server error", 500)
+		return
+	}
+	_, editor := sessionFrom(ctx)
+	public, err := a.store.isPublic(ctx, id)
+	if err != nil {
+		http.Error(w, "internal server error", 500)
+		return
+	}
+	if !public && !editor {
+		a.notFound(w, r)
+		return
+	}
+	if want := pagePath(p); r.URL.Path != want {
+		http.Redirect(w, r, want, http.StatusMovedPermanently)
+		return
+	}
+	blocks, err := a.store.blockViews(ctx, p)
+	if err != nil {
+		http.Error(w, "internal server error", 500)
+		return
+	}
+	crumbs, err := a.store.ancestors(ctx, id)
+	if err != nil {
+		http.Error(w, "internal server error", 500)
+		return
+	}
+	d := PageData{
+		Page: &p, IsRoot: id == 1, Blocks: blocks, Hidden: !public,
+		DocTitle: p.Title + " – RaHoff", Description: excerpt(blocks), NoIndex: !public,
+	}
+	if id == 1 {
+		d.DocTitle = "RaHoff"
+		d.Mailto = mailtoURL(a.cfg.ContactEmail, "Anfrage")
+	} else {
+		d.Mailto = mailtoURL(a.cfg.ContactEmail, "Anfrage: "+p.Title)
+		for _, c := range crumbs {
+			d.Crumbs = append(d.Crumbs, MenuItem{URL: pagePath(c), Title: map[bool]string{true: "Start", false: c.Title}[c.ID == 1]})
+		}
+	}
+	a.render(w, r, http.StatusOK, "page", d)
+}
+
+func (a *App) legal(name, title string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		a.render(w, r, http.StatusOK, name, PageData{DocTitle: title + " – RaHoff"})
+	}
+}
+
+// media serves one version of a photo. A photo of a page that visitors cannot see is served to editors only.
+func (a *App) media(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	width, err2 := strconv.Atoi(strings.TrimSuffix(r.PathValue("file"), ".webp"))
+	if err != nil || err2 != nil || !strings.HasSuffix(r.PathValue("file"), ".webp") {
+		http.NotFound(w, r)
+		return
+	}
+	ctx := r.Context()
+	ph, err := a.store.photo(ctx, id)
+	if err != nil || ph.DeletedAt != nil {
+		http.NotFound(w, r)
+		return
+	}
+	_, editor := sessionFrom(ctx)
+	public, err := a.store.isPublic(ctx, ph.PageID)
+	if err != nil || (!public && !editor) {
+		http.NotFound(w, r)
+		return
+	}
+	rel, err := a.store.photoFile(ctx, id, width)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	abs, err := a.store.files.abs(rel)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(abs)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/webp")
+	if !public {
+		w.Header().Set("Cache-Control", "private, no-store")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
+	http.ServeContent(w, r, "", st.ModTime(), f)
+}
+
+func robots(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Write([]byte("User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /anmelden\nDisallow: /einladung/\nDisallow: /bearbeiten/\n"))
+}
