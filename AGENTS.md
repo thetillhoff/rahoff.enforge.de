@@ -31,6 +31,28 @@ make down
 - Manifests: `~/code/infra/kubernetes/apps/hydra/rahoff/`. Flux image automation commits tag bumps there.
 - Passkeys are bound to the domain in `ORIGIN`. After a domain change, every user needs a new invite.
 
+## Rules
+
+- The content security policy forbids inline script and inline style. A value that varies per block (grid columns, alignment) comes from a class such as `grid--d3`, never from `style=`.
+- Every change of a page passes `requireLock` (a lock belongs to one login session). Every request that changes state passes `sameSiteOnly`. Tree changes also pass `checkSubtreeFree`.
+- Public photos are cached for one day, not as `immutable`: a CDN keeps a photo of a hidden page for that long. The origin answers 404 at once.
+- A new page starts hidden. A hidden page hides its subpages.
+- Input errors of the store are `ErrInvalid` (`invalid(...)`): the API answers them with 400, everything else with 500.
+- Server-side views are counted only for public pages and not for logged-in users. The IP address is never stored.
+- Text for visitors and editors is German, code and docs are English.
+
+## Decisions
+
+Each line: what, why, and what would reopen it. The design and plan documents are machine-local (`~/.claude/plans/rahoff-design.md`); this list is the durable record.
+
+- One Go program on `hydra`, not Cloudflare Workers: few dependencies, low maintenance, the cluster exists. Reopen if the cluster goes away.
+- Passkey login through one-time invite links, no password and no mail setup: two users. Reopen if more than a few users need access.
+- Changes save live, no publish step: simplest for a non-technical editor. Reopen if he wants to try a rearrangement and discard it.
+- Deleted pages, blocks and photos stay 30 days in the trash: he can undo a mistake himself, a backup restore needs the operator.
+- Inquiries are a `mailto:` link: no mail setup and no stored form data.
+- Own server-side statistics, not Umami: Umami drops bots, and the visitor country comes from the Cloudflare header (the host runs through the Cloudflare proxy).
+- Passkey user verification is "preferred": "required" can lock out an authenticator that does not report it. Reopen after the first test with Bitwarden.
+
 ## Vendored JavaScript
 
 Versions are pinned here because Renovate does not see them.
