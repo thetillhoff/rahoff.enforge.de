@@ -223,3 +223,21 @@ func (a *App) optionalSession(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// sameSiteOnly refuses a state-changing request that a browser marks as cross-site. A request without
+// both headers (curl, old browsers) passes: the session cookie is SameSite=Lax and is not sent cross-site on POST.
+func (a *App) sameSiteOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+			if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+				jsonError(w, http.StatusForbidden, "cross_site", "Die Anfrage kommt von einer anderen Webseite.")
+				return
+			}
+			if origin := r.Header.Get("Origin"); origin != "" && origin != a.cfg.Origin {
+				jsonError(w, http.StatusForbidden, "cross_site", "Die Anfrage kommt von einer anderen Webseite.")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}

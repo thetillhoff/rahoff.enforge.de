@@ -233,3 +233,29 @@ func TestCookieNotSecureOnPlainHTTPOrigin(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 }
+
+func TestCrossSitePostRejected(t *testing.T) {
+	a := newAuthApp(t)
+	for name, h := range map[string]map[string]string{
+		"fetch metadata": {"Sec-Fetch-Site": "cross-site"},
+		"origin":         {"Origin": "https://evil.example"},
+	} {
+		req := httptest.NewRequest("POST", "/api/logout", nil)
+		for k, v := range h {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		a.routes().ServeHTTP(rec, req)
+		if rec.Code != 403 {
+			t.Errorf("%s: code %d", name, rec.Code)
+		}
+	}
+	req := httptest.NewRequest("POST", "/api/webauthn/login/begin", strings.NewReader("{}"))
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.Header.Set("Origin", a.cfg.Origin)
+	rec := httptest.NewRecorder()
+	a.routes().ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("same-origin POST: %d", rec.Code)
+	}
+}

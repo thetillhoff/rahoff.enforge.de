@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"log"
 	"net/http"
 	"sync"
 	"time"
@@ -249,6 +250,11 @@ func (a *App) loginFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	user, cred, err := a.wa.FinishPasskeyLogin(handler, c.session, r)
 	if err != nil {
+		jsonError(w, 401, "login_failed", "Die Anmeldung ist fehlgeschlagen.")
+		return
+	}
+	if cred.Authenticator.CloneWarning {
+		log.Printf("login refused: clone warning for user %v", user.WebAuthnName())
 		jsonError(w, 401, "login_failed", "Die Anmeldung ist fehlgeschlagen.")
 		return
 	}
