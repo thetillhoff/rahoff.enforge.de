@@ -33,6 +33,17 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	switch cmd {
 	case "serve":
 		return serve(cfg)
+	case "import":
+		store, err := openStore(cfg)
+		if err != nil {
+			return err
+		}
+		defer store.db.Close()
+		if err := store.importLegacy(context.Background(), legacyContent()); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "imported the content of the old website")
+		return nil
 	case "invite", "remove-user":
 		if len(args) != 2 {
 			return fmt.Errorf("usage: rahoff %s <name>", cmd)
