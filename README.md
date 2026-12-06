@@ -1,5 +1,26 @@
 # rahoff
 
-Website of Rainer Hoffmann (goldsmith, hobby artist). It shows his works. He edits pages, photos and texts himself in the browser.
+Website of Rainer Hoffmann (goldsmith, hobby artist). It shows his works. He edits pages, photos and texts himself in the browser. Visitors send an inquiry by e-mail (`mailto`).
 
-See `AGENTS.md` for the stack and the commands.
+See `AGENTS.md` for the stack, the commands and the deployment.
+
+## Run it locally
+
+```sh
+make up      # build the image, run it at http://localhost:8080
+docker exec rahoff /rahoff import           # fill an empty site with the old content
+docker exec rahoff /rahoff invite <name>    # print a one-time link to save a passkey
+make down
+```
+
+## Add a user or recover a lost passkey
+
+Run `rahoff invite <name>` where the program runs. On the cluster: `kubectl exec -n rahoff deploy/rahoff --context=admin@hydra -- /rahoff invite <name>`. Send the printed link to the user. The link works once and for 7 days. An invite for an existing name adds another passkey. `rahoff remove-user <name>` removes a user with all passkeys and sessions.
+
+## Change the domain
+
+A passkey belongs to the domain of `ORIGIN`. To move from `rahoff.thetillhoff.de` to `rahoff-web.de`:
+
+1. Add the host to the HTTPRoutes and to `cloudflareProxiedDnsNames` in the infra repo.
+2. Set `ORIGIN` in the Deployment to the new address.
+3. Create a new invite for each user.
