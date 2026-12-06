@@ -215,7 +215,7 @@ func validCrop(c *Crop) error {
 	}
 	const eps = 1e-6
 	if c.X < 0 || c.Y < 0 || c.W < 0.01 || c.H < 0.01 || c.X+c.W > 1+eps || c.Y+c.H > 1+eps {
-		return errors.New("invalid crop")
+		return invalid("invalid crop")
 	}
 	return nil
 }
@@ -224,7 +224,7 @@ func validCrop(c *Crop) error {
 func renderVersions(src image.Image, rotation int, crop *Crop) (map[int][]byte, error) {
 	o, ok := rotationOrientation[rotation]
 	if !ok {
-		return nil, errors.New("rotation must be 0, 90, 180 or 270")
+		return nil, invalid("rotation must be 0, 90, 180 or 270")
 	}
 	if err := validCrop(crop); err != nil {
 		return nil, err
@@ -236,7 +236,7 @@ func renderVersions(src image.Image, rotation int, crop *Crop) (map[int][]byte, 
 			int(math.Round(crop.X*float64(w))), int(math.Round(crop.Y*float64(h))),
 			int(math.Round((crop.X+crop.W)*float64(w))), int(math.Round((crop.Y+crop.H)*float64(h)))).Intersect(img.Bounds())
 		if r.Dx() < 1 || r.Dy() < 1 {
-			return nil, errors.New("invalid crop")
+			return nil, invalid("invalid crop")
 		}
 		img = toNRGBA(img.SubImage(r))
 	}
@@ -339,7 +339,7 @@ func derivedPath(photoID int64, width int) string {
 // the database has one connection.
 func (s *Store) addPhoto(ctx context.Context, pageID int64, role string, r io.Reader) (Photo, error) {
 	if role != "gallery" && role != "custom" {
-		return Photo{}, errors.New("invalid photo role")
+		return Photo{}, invalid("invalid photo role")
 	}
 	if pg, err := s.page(ctx, pageID); err != nil {
 		return Photo{}, err
@@ -485,11 +485,11 @@ func (s *Store) reorderPhotos(ctx context.Context, pageID int64, ids []int64) er
 	}
 	rows.Close()
 	if len(ids) != len(have) {
-		return errors.New("photo order must list every photo of the page")
+		return invalid("photo order must list every photo of the page")
 	}
 	for _, id := range ids {
 		if !have[id] {
-			return errors.New("photo order has an unknown or repeated photo")
+			return invalid("photo order has an unknown or repeated photo")
 		}
 		delete(have, id)
 	}
@@ -515,7 +515,7 @@ func (s *Store) setCover(ctx context.Context, pageID, photoID int64) error {
 		return err
 	}
 	if p.PageID != pageID || p.DeletedAt != nil {
-		return errors.New("the cover must be a photo of the page")
+		return invalid("the cover must be a photo of the page")
 	}
 	_, err = s.db.ExecContext(ctx, `UPDATE pages SET cover_photo_id = ?, updated_at = ? WHERE id = ?`, photoID, s.now().Unix(), pageID)
 	return err

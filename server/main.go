@@ -104,6 +104,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /api/session", a.sessionInfo)
 	mux.Handle("POST /api/logout", a.requireUser(http.HandlerFunc(a.logout)))
 	a.lockRoutes(mux)
+	a.apiRoutes(mux)
 	// Unknown paths with more than one segment get the German 404 page.
 	mux.HandleFunc("/", a.notFound)
 	return securityHeaders(a.optionalSession(a.sameSiteOnly(mux)))

@@ -71,30 +71,30 @@ func normalizeBlockData(typ string, data any) (json.RawMessage, error) {
 	case BlockBanner:
 		var d BannerData
 		if err := dec.Decode(&d); err != nil {
-			return nil, err
+			return nil, invalid(err.Error())
 		}
 		d.Caption = strings.TrimSpace(d.Caption)
 		if len(d.Caption) > 300 {
-			return nil, errors.New("caption too long")
+			return nil, invalid("caption too long")
 		}
 		out = d
 	case BlockText:
 		var d TextData
 		if err := dec.Decode(&d); err != nil {
-			return nil, err
+			return nil, invalid(err.Error())
 		}
 		d.HTML = sanitizeHTML(d.HTML)
 		out = d
 	case BlockPhotos:
 		var d PhotosData
 		if err := dec.Decode(&d); err != nil {
-			return nil, err
+			return nil, invalid(err.Error())
 		}
 		out = d
 	case BlockGrid:
 		var d GridData
 		if err := dec.Decode(&d); err != nil {
-			return nil, err
+			return nil, invalid(err.Error())
 		}
 		if d.Desktop == 0 {
 			d.Desktop = 3
@@ -109,26 +109,26 @@ func normalizeBlockData(typ string, data any) (json.RawMessage, error) {
 			d.Source = "children"
 		}
 		if d.Desktop < 2 || d.Desktop > 4 || d.Phone < 1 || d.Phone > 2 {
-			return nil, errors.New("invalid grid columns")
+			return nil, invalid("invalid grid columns")
 		}
 		if d.Align != "left" && d.Align != "center" {
-			return nil, errors.New("invalid grid alignment")
+			return nil, invalid("invalid grid alignment")
 		}
 		if d.Source != "children" && d.Source != "picked" && d.Source != "photos" {
-			return nil, errors.New("invalid grid source")
+			return nil, invalid("invalid grid source")
 		}
 		out = d
 	case BlockCard:
 		var d CardData
 		if err := dec.Decode(&d); err != nil {
-			return nil, err
+			return nil, invalid(err.Error())
 		}
 		if d.PageID <= 0 {
-			return nil, errors.New("card needs a page")
+			return nil, invalid("card needs a page")
 		}
 		out = d
 	default:
-		return nil, fmt.Errorf("unknown block type %q", typ)
+		return nil, invalid(fmt.Sprintf("unknown block type %q", typ))
 	}
 	return json.Marshal(out)
 }
@@ -209,7 +209,7 @@ func (s *Store) reorderBlocks(ctx context.Context, pageID int64, ids []int64) er
 		return err
 	}
 	if len(ids) != len(current) {
-		return errors.New("block order must list every block of the page")
+		return invalid("block order must list every block of the page")
 	}
 	have := map[int64]bool{}
 	for _, b := range current {
@@ -217,7 +217,7 @@ func (s *Store) reorderBlocks(ctx context.Context, pageID int64, ids []int64) er
 	}
 	for _, id := range ids {
 		if !have[id] {
-			return errors.New("block order has an unknown or repeated block")
+			return invalid("block order has an unknown or repeated block")
 		}
 		delete(have, id)
 	}

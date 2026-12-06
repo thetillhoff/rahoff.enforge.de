@@ -338,7 +338,7 @@ func (s *Store) restoreBlock(ctx context.Context, id int64) error {
 		return err
 	}
 	if pg.DeletedAt != nil {
-		return errors.New("restore the page first")
+		return invalid("restore the page first")
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -382,7 +382,7 @@ func (s *Store) restorePhoto(ctx context.Context, id int64) error {
 		return err
 	}
 	if pg.DeletedAt != nil {
-		return errors.New("restore the page first")
+		return invalid("restore the page first")
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

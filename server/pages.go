@@ -64,7 +64,7 @@ func (s *Store) page(ctx context.Context, id int64) (Page, error) {
 func (s *Store) createPage(ctx context.Context, parentID int64, kind, title string) (Page, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
-		return Page{}, errors.New("empty title")
+		return Page{}, invalid("empty title")
 	}
 	parent, err := s.page(ctx, parentID)
 	if err != nil {
@@ -146,7 +146,7 @@ func (s *Store) setVisible(ctx context.Context, id int64, v bool) error {
 func (s *Store) setTitle(ctx context.Context, id int64, title string) error {
 	title = strings.TrimSpace(title)
 	if title == "" {
-		return errors.New("empty title")
+		return invalid("empty title")
 	}
 	res, err := s.db.ExecContext(ctx, `UPDATE pages SET title = ?, slug = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
 		title, slugify(title), s.now().Unix(), id)

@@ -16,7 +16,13 @@ import (
 //go:embed migrations/*.sql
 var migrationFS embed.FS
 
-var ErrNotFound = errors.New("not found")
+var (
+	ErrNotFound = errors.New("not found")
+	// ErrInvalid marks input that the caller can fix. The API answers it with 400.
+	ErrInvalid = errors.New("invalid input")
+)
+
+func invalid(msg string) error { return fmt.Errorf("%w: %s", ErrInvalid, msg) }
 
 type Store struct {
 	db    *sql.DB
