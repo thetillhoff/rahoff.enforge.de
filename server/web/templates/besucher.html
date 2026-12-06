@@ -1,0 +1,27 @@
+{{define "table"}}{{if .}}<table><thead><tr><th scope="col">{{.Head}}</th><th scope="col" class="num">Aufrufe</th></tr></thead><tbody>{{range .Rows}}<tr><td>{{.Label}}</td><td class="num">{{.N}}</td></tr>{{end}}</tbody></table>{{else}}<p>Keine Daten.</p>{{end}}{{end}}
+
+{{define "content"}}
+{{with .Stats}}
+<h1>Besucher</h1>
+<p class="range" role="group" aria-label="Zeitraum">Zeitraum:
+  {{if eq .Days 7}}<strong>7 Tage</strong>{{else}}<a href="?tage=7">7 Tage</a>{{end}}
+  {{if eq .Days 30}}<strong>30 Tage</strong>{{else}}<a href="?tage=30">30 Tage</a>{{end}}
+  {{if eq .Days 90}}<strong>90 Tage</strong>{{else}}<a href="?tage=90">90 Tage</a>{{end}}
+</p>
+<p>Die Zahlen zählen nur Aufrufe von Besuchern. Eigene Aufrufe nach der Anmeldung zählen nicht.</p>
+<dl class="totals">
+  <div><dt>Aufrufe von Personen</dt><dd>{{.Persons}}</dd></div>
+  <div><dt>Besucher (ungefähr)</dt><dd>{{.Visitors}}</dd></div>
+  <div><dt>Aufrufe von KI-Diensten</dt><dd>{{.AI}}</dd></div>
+  <div><dt>Aufrufe von Robotern</dt><dd>{{.Bots}}</dd></div>
+</dl>
+<h2>Seiten</h2>
+{{template "table" (table "Seite" .Pages)}}
+<h2>Länder</h2>
+{{template "table" (table "Land" .Countries)}}
+<h2>Verweisende Webseiten</h2>
+{{template "table" (table "Webseite" .Referrers)}}
+<h2>KI-Dienste und Roboter</h2>
+{{template "table" (table "Name" .Agents)}}
+{{end}}
+{{end}}

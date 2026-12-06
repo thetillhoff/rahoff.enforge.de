@@ -1,0 +1,198 @@
+package main
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The AI and search tokens match the list in the sibling project federated-cloud-platform.
+var (
+	aiAgents = []string{"GPTBot", "ChatGPT-User", "OAI-SearchBot", "ClaudeBot", "Claude-User",
+		"Claude-SearchBot", "PerplexityBot", "Perplexity-User", "MistralAI-User", "CCBot",
+		"meta-externalagent", "Amazonbot", "Bytespider"}
+	searchBots = []string{"Googlebot", "bingbot", "DuckDuckBot", "Applebot", "YandexBot", "Baiduspider"}
+	otherBot   = regexp.MustCompile(`(?i)bot|crawl|spider|headless`)
+	countryRe  = regexp.MustCompile(`^[A-Z]{2}$`)
+)
+
+// classifyClient sorts a User-Agent into person, ai or bot.
+func classifyClient(userAgent string) (kind, name string) {
+	if userAgent == "" {
+		return "bot", "unknown"
+	}
+	lower := strings.ToLower(userAgent)
+	for _, token := range aiAgents {
+		if strings.Contains(lower, strings.ToLower(token)) {
+			return "ai", token
+		}
+	}
+	for _, token := range searchBots {
+		if strings.Contains(lower, strings.ToLower(token)) {
+			return "bot", token
+		}
+	}
+	// CUBOT is a phone brand.
+	if otherBot.MatchString(strings.ReplaceAll(lower, "cubot", "")) {
+		return "bot", "other"
+	}
+	return "person", ""
+}
+
+// hashVisitor is keyed: a plain hash of an IPv4 address can be reversed by trying every address.
+func hashVisitor(key []byte, ip string) string {
+	if len(key) == 0 || ip == "" {
+		return ""
+	}
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(ip))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func clientIP(r *http.Request) string {
+	if ip := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); ip != "" {
+		return ip
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// countryOf reads the header of the Cloudflare proxy. XX (unknown) and other values give an empty string.
+func countryOf(r *http.Request) string {
+	c := r.Header.Get("CF-IPCountry")
+	if c == "XX" || !countryRe.MatchString(c) {
+		return ""
+	}
+	return c
+}
+
+// referrerHost keeps only the host name of the referring page, and nothing for our own host.
+func referrerHost(referer, ownHost string) string {
+	u, err := url.Parse(referer)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(u.Host) > 253 {
+		return ""
+	}
+	if strings.EqualFold(u.Host, ownHost) {
+		return ""
+	}
+	return strings.ToLower(u.Host)
+}
+
+type View struct {
+	PageID                  int64
+	Path, Kind, Name        string
+	Country, Referrer, Hash string
+}
+
+func (s *Store) recordView(ctx context.Context, v View) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO views(ts, page_id, path, client_kind, client_name, country, referrer, visitor_hash) VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''))`,
+		s.now().Unix(), v.PageID, v.Path, v.Kind, v.Name, v.Country, v.Referrer, v.Hash)
+	return err
+}
+
+// record counts one visitor view of a public page. A failed insert is logged and never fails the request.
+func (a *App) record(r *http.Request, pageID int64) {
+	kind, name := classifyClient(r.UserAgent())
+	own := ""
+	if u, err := url.Parse(a.cfg.Origin); err == nil {
+		own = u.Host
+	}
+	err := a.store.recordView(r.Context(), View{
+		PageID: pageID, Path: r.URL.Path, Kind: kind, Name: name, Country: countryOf(r),
+		Referrer: referrerHost(r.Referer(), own), Hash: hashVisitor(a.cfg.IPHashKey, clientIP(r)),
+	})
+	if err != nil {
+		log.Printf("record view: %v", err)
+	}
+}
+
+type CountRow struct {
+	Label string
+	N     int
+}
+
+type StatsReport struct {
+	Days              int
+	Persons, AI, Bots int
+	Visitors          int
+	Pages, Countries  []CountRow
+	Referrers, Agents []CountRow
+}
+
+func (s *Store) rows(ctx context.Context, q string, args ...any) ([]CountRow, error) {
+	rs, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	var out []CountRow
+	for rs.Next() {
+		var r CountRow
+		if err := rs.Scan(&r.Label, &r.N); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rs.Err()
+}
+
+func (s *Store) statsReport(ctx context.Context, days int) (StatsReport, error) {
+	rep := StatsReport{Days: days}
+	from := s.now().Add(-time.Duration(days) * 24 * time.Hour).Unix()
+	to := s.now().Unix()
+	for kind, dst := range map[string]*int{"person": &rep.Persons, "ai": &rep.AI, "bot": &rep.Bots} {
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM views WHERE client_kind = ? AND ts >= ? AND ts <= ?`, kind, from, to).Scan(dst); err != nil {
+			return rep, err
+		}
+	}
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(DISTINCT visitor_hash) FROM views WHERE client_kind = 'person' AND ts >= ? AND ts <= ?`, from, to).Scan(&rep.Visitors); err != nil {
+		return rep, err
+	}
+	var err error
+	if rep.Pages, err = s.rows(ctx, `
+SELECT COALESCE(p.title, v.path), COUNT(*) AS n FROM views v LEFT JOIN pages p ON p.id = v.page_id
+WHERE v.client_kind = 'person' AND v.ts >= ? AND v.ts <= ? GROUP BY v.page_id, v.path ORDER BY n DESC, 1 LIMIT 15`, from, to); err != nil {
+		return rep, err
+	}
+	if rep.Countries, err = s.rows(ctx, `
+SELECT country, COUNT(*) AS n FROM views WHERE client_kind = 'person' AND country <> '' AND ts >= ? AND ts <= ?
+GROUP BY country ORDER BY n DESC, 1 LIMIT 15`, from, to); err != nil {
+		return rep, err
+	}
+	if rep.Referrers, err = s.rows(ctx, `
+SELECT referrer, COUNT(*) AS n FROM views WHERE client_kind = 'person' AND referrer IS NOT NULL AND ts >= ? AND ts <= ?
+GROUP BY referrer ORDER BY n DESC, 1 LIMIT 15`, from, to); err != nil {
+		return rep, err
+	}
+	rep.Agents, err = s.rows(ctx, `
+SELECT client_name, COUNT(*) AS n FROM views WHERE client_kind <> 'person' AND ts >= ? AND ts <= ?
+GROUP BY client_name ORDER BY n DESC, 1 LIMIT 15`, from, to)
+	return rep, err
+}
+
+func (a *App) statsPage(w http.ResponseWriter, r *http.Request) {
+	days, _ := strconv.Atoi(r.URL.Query().Get("tage"))
+	if days != 7 && days != 90 {
+		days = 30
+	}
+	rep, err := a.store.statsReport(r.Context(), days)
+	if err != nil {
+		http.Error(w, "internal server error", 500)
+		return
+	}
+	a.render(w, r, http.StatusOK, "besucher", PageData{DocTitle: "Besucher – RaHoff", NoIndex: true, Stats: &rep})
+}

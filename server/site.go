@@ -17,11 +17,22 @@ var templateFiles embed.FS
 
 var templates = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{"page", "notfound", "impressum", "datenschutz"} {
-		m[name] = template.Must(template.ParseFS(templateFiles, "web/templates/layout.html", "web/templates/"+name+".html"))
+	funcs := template.FuncMap{"table": func(head string, rows []CountRow) *tableData {
+		if len(rows) == 0 {
+			return nil
+		}
+		return &tableData{Head: head, Rows: rows}
+	}}
+	for _, name := range []string{"page", "notfound", "impressum", "datenschutz", "besucher"} {
+		m[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(templateFiles, "web/templates/layout.html", "web/templates/"+name+".html"))
 	}
 	return m
 }()
+
+type tableData struct {
+	Head string
+	Rows []CountRow
+}
 
 const csp = "default-src 'self'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
@@ -150,6 +161,9 @@ func (a *App) showPage(w http.ResponseWriter, r *http.Request, id int64) {
 			d.Crumbs = append(d.Crumbs, MenuItem{URL: pagePath(c), Title: map[bool]string{true: "Start", false: c.Title}[c.ID == 1]})
 		}
 	}
+	if !editor {
+		a.record(r, id)
+	}
 	a.render(w, r, http.StatusOK, "page", d)
 }
 
@@ -204,7 +218,8 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 	if !public {
 		w.Header().Set("Cache-Control", "private, no-store")
 	} else {
-		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		// One day, not a year: a CDN or browser keeps a photo of a page that was hidden or trashed for this long.
+		w.Header().Set("Cache-Control", "public, max-age=86400")
 	}
 	http.ServeContent(w, r, "", st.ModTime(), f)
 }

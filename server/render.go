@@ -56,6 +56,7 @@ type PageData struct {
 	Mailto                template.URL
 	ContactEmail          string
 	Editor                bool
+	Stats                 *StatsReport
 }
 
 func pagePath(p Page) string {

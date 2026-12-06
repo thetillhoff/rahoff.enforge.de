@@ -228,13 +228,13 @@ func TestSecurityHeaders(t *testing.T) {
 	}
 }
 
-func TestMediaImmutableCacheAndVisibility(t *testing.T) {
+func TestMediaCacheAndVisibility(t *testing.T) {
 	a := newAuthApp(t)
 	p := visible(t, a.store, 1, "piece", "Foto")
 	ph := uploadTestPhoto(t, a.store, p.ID, "gallery")
 	url := fmt.Sprintf("/media/%d/800.webp", ph.ID)
 	rec := get(a, url)
-	if rec.Code != 200 || !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") || rec.Header().Get("Content-Type") != "image/webp" {
+	if rec.Code != 200 || rec.Header().Get("Cache-Control") != "public, max-age=86400" || rec.Header().Get("Content-Type") != "image/webp" {
 		t.Fatalf("%d %v", rec.Code, rec.Header())
 	}
 	a.store.setVisible(bg, p.ID, false)
