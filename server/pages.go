@@ -78,13 +78,26 @@ func (s *Store) createPage(ctx context.Context, parentID int64, kind, title stri
 		`SELECT COUNT(*) FROM pages WHERE parent_id = ? AND deleted_at IS NULL`, parentID).Scan(&next); err != nil {
 		return Page{}, err
 	}
-	res, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Page{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx,
 		`INSERT INTO pages(parent_id, kind, title, slug, position, visible, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?)`,
 		parentID, kind, title, slugify(title), next, s.now().Unix())
 	if err != nil {
 		return Page{}, err
 	}
 	id, _ := res.LastInsertId()
+	for _, b := range defaultBlocks(kind) {
+		if _, err := s.addBlockTx(ctx, tx, id, b.Type, b.Data); err != nil {
+			return Page{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return Page{}, err
+	}
 	return s.page(ctx, id)
 }
 
