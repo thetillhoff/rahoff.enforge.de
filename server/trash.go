@@ -15,6 +15,7 @@ const trashRetention = 30 * 24 * time.Hour
 type TrashItem struct {
 	Kind      string // page, block or photo
 	ID        int64
+	PageID    int64 // the page itself, or the page of the block or photo
 	Title     string
 	PageTitle string
 	DeletedAt time.Time
@@ -234,7 +235,7 @@ func (s *Store) trash(ctx context.Context) ([]TrashItem, error) {
 			var it TrashItem
 			var del int64
 			var pageTitle sql.NullString
-			if err := rows.Scan(&it.ID, &it.Title, &pageTitle, &del); err != nil {
+			if err := rows.Scan(&it.ID, &it.Title, &pageTitle, &del, &it.PageID); err != nil {
 				return err
 			}
 			it.Kind, it.PageTitle = kind, pageTitle.String
@@ -245,17 +246,17 @@ func (s *Store) trash(ctx context.Context) ([]TrashItem, error) {
 		return rows.Err()
 	}
 	if err := add(`
-SELECT p.id, p.title, par.title, p.deleted_at FROM pages p LEFT JOIN pages par ON par.id = p.parent_id
+SELECT p.id, p.title, par.title, p.deleted_at, p.id FROM pages p LEFT JOIN pages par ON par.id = p.parent_id
 WHERE p.deleted_at IS NOT NULL AND (par.id IS NULL OR par.deleted_at IS NULL OR par.deleted_at <> p.deleted_at)`, "page"); err != nil {
 		return nil, err
 	}
 	if err := add(`
-SELECT b.id, b.type, pg.title, b.deleted_at FROM blocks b JOIN pages pg ON pg.id = b.page_id
+SELECT b.id, b.type, pg.title, b.deleted_at, b.page_id FROM blocks b JOIN pages pg ON pg.id = b.page_id
 WHERE b.deleted_at IS NOT NULL AND pg.deleted_at IS NULL`, "block"); err != nil {
 		return nil, err
 	}
 	if err := add(`
-SELECT ph.id, 'photo', pg.title, ph.deleted_at FROM photos ph JOIN pages pg ON pg.id = ph.page_id
+SELECT ph.id, 'photo', pg.title, ph.deleted_at, ph.page_id FROM photos ph JOIN pages pg ON pg.id = ph.page_id
 WHERE ph.deleted_at IS NOT NULL AND ph.deleted_with_block IS NULL AND pg.deleted_at IS NULL`, "photo"); err != nil {
 		return nil, err
 	}

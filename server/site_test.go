@@ -312,3 +312,48 @@ func TestPagesCarryLangAndViewport(t *testing.T) {
 		}
 	}
 }
+
+func TestEditControlsOnlyWithSession(t *testing.T) {
+	a := newAuthApp(t)
+	p := visible(t, a.store, 1, "piece", "Ring")
+	visitor := get(a, pageURL(p)).Body.String()
+	for _, hidden := range []string{"edit-toggle", "edit/main.js", "data-block-id", "data-page-id"} {
+		if strings.Contains(visitor, hidden) {
+			t.Errorf("visitor page contains %q", hidden)
+		}
+	}
+	editor := get(a, pageURL(p), editorCookie(t, a)).Body.String()
+	for _, want := range []string{`id="edit-toggle"`, "/static/edit/main.js", "data-block-id=", fmt.Sprintf(`data-page-id="%d"`, p.ID), "data-updated="} {
+		if !strings.Contains(editor, want) {
+			t.Errorf("editor page lacks %q", want)
+		}
+	}
+}
+
+func TestMediaSourceOnlyForEditors(t *testing.T) {
+	a := newAuthApp(t)
+	p := visible(t, a.store, 1, "piece", "Foto")
+	ph := uploadTestPhoto(t, a.store, p.ID, "gallery")
+	url := fmt.Sprintf("/media/%d/src.webp", ph.ID)
+	if rec := get(a, url); rec.Code != 404 {
+		t.Fatalf("visitor: %d", rec.Code)
+	}
+	rec := get(a, url, editorCookie(t, a))
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/webp" || !strings.Contains(rec.Header().Get("Cache-Control"), "no-store") {
+		t.Fatalf("editor: %d %v", rec.Code, rec.Header())
+	}
+}
+
+func TestToolPagesNeedLogin(t *testing.T) {
+	a := newAuthApp(t)
+	for _, path := range []string{"/bearbeiten/papierkorb", "/bearbeiten/besucher"} {
+		rec := get(a, path)
+		if rec.Code != 303 || rec.Header().Get("Location") != "/anmelden" {
+			t.Errorf("%s: %d", path, rec.Code)
+		}
+		rec = get(a, path, editorCookie(t, a))
+		if rec.Code != 200 || strings.Contains(rec.Body.String(), "edit-toggle") {
+			t.Errorf("%s with login: %d", path, rec.Code)
+		}
+	}
+}

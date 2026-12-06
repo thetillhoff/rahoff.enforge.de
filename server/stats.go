@@ -184,6 +184,10 @@ GROUP BY client_name ORDER BY n DESC, 1 LIMIT 15`, from, to)
 	return rep, err
 }
 
+func (a *App) trashPage(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, http.StatusOK, "papierkorb", PageData{DocTitle: "Papierkorb – RaHoff", NoIndex: true})
+}
+
 func (a *App) statsPage(w http.ResponseWriter, r *http.Request) {
 	days, _ := strconv.Atoi(r.URL.Query().Get("tage"))
 	if days != 7 && days != 90 {

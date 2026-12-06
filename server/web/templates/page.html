@@ -6,9 +6,11 @@
   {{if .Meta}}<span class="card-meta">{{.Meta}}</span>{{end}}
 </a>{{end}}
 
-{{define "gallery-item"}}<a class="photo" href="{{.Large}}" data-large="{{.Large}}" data-alt="{{.Alt}}">{{template "photo" .}}</a>{{end}}
+{{define "gallery-item"}}<a class="photo" href="{{.Large}}" data-large="{{.Large}}" data-alt="{{.Alt}}" data-photo-id="{{.ID}}">{{template "photo" .}}</a>{{end}}
 
-{{define "block"}}{{if eq .Type "banner"}}{{if .Banner}}<figure class="banner">{{template "photo" .Banner}}{{if .Caption}}<figcaption>{{.Caption}}</figcaption>{{end}}</figure>{{end}}
+{{define "block"}}{{if .Edit}}<section class="block" data-block-id="{{.ID}}" data-block-type="{{.Type}}">{{template "block-body" .}}</section>{{else}}{{template "block-body" .}}{{end}}{{end}}
+
+{{define "block-body"}}{{if eq .Type "banner"}}{{if .Banner}}<figure class="banner" data-photo-id="{{.Banner.ID}}" data-max-w="{{.Banner.MaxW}}">{{template "photo" .Banner}}{{if .Caption}}<figcaption>{{.Caption}}</figcaption>{{end}}</figure>{{end}}
 {{else if eq .Type "text"}}<div class="prose" data-block="{{.ID}}">{{.Text}}</div>
 {{else if eq .Type "photos"}}{{if .Photos}}<ul class="grid gallery grid--d3 grid--p2 grid--left">{{range .Photos}}<li>{{template "gallery-item" .}}</li>{{end}}</ul>{{end}}
 {{else if eq .Type "grid"}}{{if or .Grid.Cards .Grid.Photos}}<ul class="grid {{.Grid.Classes}}{{if .Grid.Photos}} gallery{{end}}">{{range .Grid.Cards}}<li>{{template "card" .}}</li>{{end}}{{range .Grid.Photos}}<li>{{template "gallery-item" .}}</li>{{end}}</ul>{{end}}

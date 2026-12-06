@@ -26,6 +26,7 @@
 
   links.forEach((a, i) => a.addEventListener('click', (e) => {
     e.preventDefault();
+    if (document.body.classList.contains('editing')) return;
     opener = a;
     show(i);
     dialog.showModal();

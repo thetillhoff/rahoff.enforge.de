@@ -698,7 +698,7 @@ func (a *App) apiTrash(w http.ResponseWriter, r *http.Request, _ Session) {
 	out := []map[string]any{}
 	for _, it := range items {
 		out = append(out, map[string]any{
-			"kind": it.Kind, "id": it.ID, "title": it.Title, "page_title": it.PageTitle,
+			"kind": it.Kind, "id": it.ID, "page_id": it.PageID, "title": it.Title, "page_title": it.PageTitle,
 			"deleted_at": it.DeletedAt.Unix(), "purge_at": it.PurgeAt.Unix(),
 		})
 	}

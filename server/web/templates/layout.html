@@ -8,7 +8,9 @@
 {{end}}{{if .NoIndex}}<meta name="robots" content="noindex">
 {{end}}<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/site.css">
-</head>
+{{if .Editor}}<link rel="stylesheet" href="/static/vendor/cropper.min.css">
+<link rel="stylesheet" href="/static/edit.css">
+{{end}}</head>
 <body>
 <a class="skip" href="#main">Zum Inhalt springen</a>
 <header class="site-header">
@@ -20,9 +22,10 @@
         {{end}}<li><a href="{{.Mailto}}">Kontakt</a></li>
       </ul>
     </nav>
+    {{if and .Editor .Page}}<button type="button" id="edit-toggle" class="button edit-toggle" aria-pressed="false">Bearbeiten</button>{{end}}
   </div>
 </header>
-<main id="main" tabindex="-1" class="wrap">
+<main id="main" tabindex="-1" class="wrap"{{if .Editor}}{{with .Page}} data-page-id="{{.ID}}" data-updated="{{.UpdatedAt}}" data-kind="{{.Kind}}"{{end}}{{end}}>
 {{template "content" .}}
 </main>
 <footer class="site-footer">
@@ -32,6 +35,8 @@
   </div>
 </footer>
 <script src="/static/gallery.js" defer></script>
+{{if and .Editor .Page}}<script type="module" src="/static/edit/main.js"></script>
+{{end}}
 </body>
 </html>
 {{end}}

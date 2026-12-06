@@ -23,7 +23,7 @@ var templates = func() map[string]*template.Template {
 		}
 		return &tableData{Head: head, Rows: rows}
 	}}
-	for _, name := range []string{"page", "notfound", "impressum", "datenschutz", "besucher"} {
+	for _, name := range []string{"page", "notfound", "impressum", "datenschutz", "besucher", "papierkorb"} {
 		m[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(templateFiles, "web/templates/layout.html", "web/templates/"+name+".html"))
 	}
 	return m
@@ -143,6 +143,9 @@ func (a *App) showPage(w http.ResponseWriter, r *http.Request, id int64) {
 		http.Error(w, "internal server error", 500)
 		return
 	}
+	for i := range blocks {
+		blocks[i].Edit = editor
+	}
 	crumbs, err := a.store.ancestors(ctx, id)
 	if err != nil {
 		http.Error(w, "internal server error", 500)
@@ -176,7 +179,11 @@ func (a *App) legal(name, title string) http.HandlerFunc {
 // media serves one version of a photo. A photo of a page that visitors cannot see is served to editors only.
 func (a *App) media(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	source := r.PathValue("file") == "src.webp"
 	width, err2 := strconv.Atoi(strings.TrimSuffix(r.PathValue("file"), ".webp"))
+	if source {
+		width, err2 = 0, nil
+	}
 	if err != nil || err2 != nil || !strings.HasSuffix(r.PathValue("file"), ".webp") {
 		http.NotFound(w, r)
 		return
@@ -193,7 +200,16 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	rel, err := a.store.photoFile(ctx, id, width)
+	if source && !editor {
+		http.NotFound(w, r)
+		return
+	}
+	var rel string
+	if source {
+		err = a.store.db.QueryRowContext(ctx, `SELECT path FROM files WHERE photo_id = ? AND width = 0 AND state = 'ready'`, id).Scan(&rel)
+	} else {
+		rel, err = a.store.photoFile(ctx, id, width)
+	}
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -215,7 +231,7 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "image/webp")
-	if !public {
+	if !public || source {
 		w.Header().Set("Cache-Control", "private, no-store")
 	} else {
 		// One day, not a year: a CDN or browser keeps a photo of a page that was hidden or trashed for this long.
