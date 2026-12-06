@@ -38,7 +38,7 @@ func reserve(t *testing.T, s *Store, photoID int64, rel string) int64 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := s.reserveFile(context.Background(), tx, photoID, rel)
+	id, err := s.reserveFile(context.Background(), tx, photoID, 0, rel)
 	if err != nil {
 		t.Fatal(err)
 	}

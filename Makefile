@@ -3,7 +3,7 @@ IMAGE := rahoff:local
 .PHONY: up down test
 
 test:
-	cd server && go vet ./... && go test ./...
+	cd server && go vet -tags nodynamic ./... && go test -tags nodynamic ./...
 
 # Build the image and run it detached on http://localhost:8080 (plain http: no IP_HASH_KEY needed).
 up:

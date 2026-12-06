@@ -51,10 +51,10 @@ func (fs *FileStore) write(rel string, r io.Reader) error {
 }
 
 // reserveFile records a file before it is written, so a crash leaves a row and never an unknown file.
-func (s *Store) reserveFile(ctx context.Context, tx *sql.Tx, photoID int64, rel string) (int64, error) {
+func (s *Store) reserveFile(ctx context.Context, tx *sql.Tx, photoID int64, width int, rel string) (int64, error) {
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO files(photo_id, path, state, created_at) VALUES (?, ?, 'pending', ?)`,
-		photoID, rel, s.now().Unix())
+		`INSERT INTO files(photo_id, path, width, state, created_at) VALUES (?, ?, ?, 'pending', ?)`,
+		photoID, rel, width, s.now().Unix())
 	if err != nil {
 		return 0, err
 	}
@@ -130,3 +130,5 @@ func (s *Store) purgeStalePending(ctx context.Context, olderThan time.Duration) 
 	_, _, err := s.purgeFiles(ctx)
 	return err
 }
+
+func readFile(path string) ([]byte, error) { return os.ReadFile(path) }

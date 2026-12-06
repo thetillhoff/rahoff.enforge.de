@@ -5,7 +5,7 @@ Showcase site for a hobby artist and goldsmith. He edits all content live in the
 ## Stack
 
 - One Go binary, flat `package main` in `server/`. `modernc.org/sqlite` (pure Go, no cgo). Distroless image, user 65532, port 80.
-- `CGO_ENABLED=0` everywhere. A dependency that needs cgo is not allowed.
+- `CGO_ENABLED=0` everywhere, and build tag `nodynamic` for every `go` command: the WebP library then uses its pure Go code and never a system libwebp. A dependency that needs cgo is not allowed.
 - Edit mode is plain JavaScript with a JSON API. No Node build step, no htmx.
 - Pattern source: `~/code/wedding-website` (Dockerfile, CI, Flux image automation).
 

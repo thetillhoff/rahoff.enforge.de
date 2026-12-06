@@ -4,7 +4,7 @@ WORKDIR /src
 COPY go.mod go.sum* ./
 RUN go mod download
 COPY server ./server
-RUN CGO_ENABLED=0 go build -o /out/rahoff ./server
+RUN CGO_ENABLED=0 go build -tags nodynamic -o /out/rahoff ./server
 RUN mkdir -p /data
 
 # run

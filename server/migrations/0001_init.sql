@@ -66,6 +66,7 @@ CREATE TABLE files (
   id INTEGER PRIMARY KEY,
   photo_id INTEGER REFERENCES photos(id) ON DELETE SET NULL,
   path TEXT NOT NULL UNIQUE,
+  width INTEGER NOT NULL DEFAULT 0, -- 0 is the source version
   state TEXT NOT NULL CHECK (state IN ('pending', 'ready', 'deleting')),
   created_at INTEGER NOT NULL
 );
