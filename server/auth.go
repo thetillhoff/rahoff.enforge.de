@@ -1,0 +1,225 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const (
+	sessionCookie = "rahoff_session"
+	inviteTTL     = 7 * 24 * time.Hour
+	sessionTTL    = 24 * time.Hour
+	renewWindow   = 4 * time.Hour
+)
+
+var ErrInvalidInvite = errors.New("invite is invalid, used or expired")
+
+type User struct {
+	ID   int64
+	Name string
+}
+
+type Session struct {
+	ID, UserID int64
+	UserName   string
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+}
+
+func newToken() string {
+	b := make([]byte, 32)
+	rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// hashToken: only the hash of a token is stored, so a copy of the database holds no usable token.
+func hashToken(tok string) string {
+	h := sha256.Sum256([]byte(tok))
+	return hex.EncodeToString(h[:])
+}
+
+// createInvite makes a one-time link token. An existing user gets another passkey through a new invite.
+func (s *Store) createInvite(ctx context.Context, name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", errors.New("empty name")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var userID int64
+	err = tx.QueryRowContext(ctx, `SELECT id FROM users WHERE name = ?`, name).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		res, err := tx.ExecContext(ctx, `INSERT INTO users(name, created_at) VALUES (?, ?)`, name, s.now().Unix())
+		if err != nil {
+			return "", err
+		}
+		userID, _ = res.LastInsertId()
+	} else if err != nil {
+		return "", err
+	}
+	tok := newToken()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO invites(user_id, token_hash, expires_at) VALUES (?, ?, ?)`,
+		userID, hashToken(tok), s.now().Add(inviteTTL).Unix()); err != nil {
+		return "", err
+	}
+	return tok, tx.Commit()
+}
+
+// peekInvite checks an invite without using it.
+func (s *Store) peekInvite(ctx context.Context, tok string) (User, error) {
+	var u User
+	err := s.db.QueryRowContext(ctx, `
+SELECT u.id, u.name FROM invites i JOIN users u ON u.id = i.user_id
+WHERE i.token_hash = ? AND i.used_at IS NULL AND i.expires_at > ?`, hashToken(tok), s.now().Unix()).Scan(&u.ID, &u.Name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrInvalidInvite
+	}
+	return u, err
+}
+
+// consumeInvite marks the invite as used. Two parallel calls cannot both succeed.
+func (s *Store) consumeInvite(ctx context.Context, tok string) (User, error) {
+	u, err := s.peekInvite(ctx, tok)
+	if err != nil {
+		return User{}, err
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE invites SET used_at = ? WHERE token_hash = ? AND used_at IS NULL`, s.now().Unix(), hashToken(tok))
+	if err != nil {
+		return User{}, err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return User{}, ErrInvalidInvite
+	}
+	return u, nil
+}
+
+func (s *Store) newSession(ctx context.Context, userID int64) (string, Session, error) {
+	tok := newToken()
+	now := s.now()
+	res, err := s.db.ExecContext(ctx, `INSERT INTO sessions(user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)`,
+		userID, hashToken(tok), now.Unix(), now.Add(sessionTTL).Unix())
+	if err != nil {
+		return "", Session{}, err
+	}
+	id, _ := res.LastInsertId()
+	sess, err := s.sessionByID(ctx, id)
+	return tok, sess, err
+}
+
+func (s *Store) sessionByID(ctx context.Context, id int64) (Session, error) {
+	return s.scanSession(s.db.QueryRowContext(ctx, `
+SELECT s.id, s.user_id, u.name, s.created_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`, id))
+}
+
+func (s *Store) scanSession(r *sql.Row) (Session, error) {
+	var sess Session
+	var created, expires int64
+	err := r.Scan(&sess.ID, &sess.UserID, &sess.UserName, &created, &expires)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Session{}, ErrNotFound
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	sess.CreatedAt, sess.ExpiresAt = time.Unix(created, 0), time.Unix(expires, 0)
+	return sess, nil
+}
+
+// sessionByToken returns the live session. With renew, a call in the last 4 hours starts a new 24 hours.
+func (s *Store) sessionByToken(ctx context.Context, tok string, renew bool) (Session, error) {
+	sess, err := s.scanSession(s.db.QueryRowContext(ctx, `
+SELECT s.id, s.user_id, u.name, s.created_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id
+WHERE s.token_hash = ?`, hashToken(tok)))
+	if err != nil {
+		return Session{}, err
+	}
+	now := s.now()
+	if !now.Before(sess.ExpiresAt) {
+		return Session{}, ErrNotFound
+	}
+	if renew && sess.ExpiresAt.Sub(now) <= renewWindow {
+		sess.ExpiresAt = now.Add(sessionTTL)
+		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET expires_at = ? WHERE id = ?`, sess.ExpiresAt.Unix(), sess.ID); err != nil {
+			return Session{}, err
+		}
+	}
+	return sess, nil
+}
+
+func (s *Store) deleteSession(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, id)
+	return err
+}
+
+// removeUser deletes the user with passkeys, invites, sessions and (through them) locks.
+func (s *Store) removeUser(ctx context.Context, name string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE name = ?`, name)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+type sessionKey struct{}
+
+func sessionFrom(ctx context.Context) (Session, bool) {
+	s, ok := ctx.Value(sessionKey{}).(Session)
+	return s, ok
+}
+
+func (a *App) secureCookies() bool {
+	u, err := url.Parse(a.cfg.Origin)
+	return err == nil && u.Scheme == "https"
+}
+
+func (a *App) setSessionCookie(w http.ResponseWriter, tok string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: tok, Path: "/", MaxAge: 30 * 86400,
+		HttpOnly: true, Secure: a.secureCookies(), SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// requireUser lets a request through only with a live session. It counts as a user action (renews the session).
+func (a *App) requireUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie(sessionCookie); err == nil {
+			if sess, err := a.store.sessionByToken(r.Context(), c.Value, true); err == nil {
+				a.setSessionCookie(w, c.Value)
+				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessionKey{}, sess)))
+				return
+			}
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login_required", "message": "Bitte erneut anmelden."})
+			return
+		}
+		http.Redirect(w, r, "/anmelden", http.StatusSeeOther)
+	})
+}
+
+// optionalSession adds the session to the context when there is one. It does not renew the session.
+func (a *App) optionalSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie(sessionCookie); err == nil {
+			if sess, err := a.store.sessionByToken(r.Context(), c.Value, false); err == nil {
+				r = r.WithContext(context.WithValue(r.Context(), sessionKey{}, sess))
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}

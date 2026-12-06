@@ -1,13 +1,19 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
+	"time"
+
+	"github.com/go-webauthn/webauthn/webauthn"
 )
 
 type Config struct {
@@ -43,11 +49,32 @@ func loadConfig(getenv func(string) string) (Config, error) {
 }
 
 type App struct {
-	cfg Config
+	cfg        Config
+	store      *Store
+	wa         *webauthn.WebAuthn
+	ceremonies ceremonies
 }
 
 func newApp(cfg Config) (*App, error) {
-	return &App{cfg: cfg}, nil
+	store, err := openStore(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return newAppWithStore(cfg, store)
+}
+
+func newAppWithStore(cfg Config, store *Store) (*App, error) {
+	u, err := url.Parse(cfg.Origin)
+	if err != nil {
+		return nil, err
+	}
+	wa, err := webauthn.New(&webauthn.Config{
+		RPID: u.Hostname(), RPDisplayName: "RaHoff", RPOrigins: []string{cfg.Origin},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &App{cfg: cfg, store: store, wa: wa}, nil
 }
 
 func healthz(w http.ResponseWriter, _ *http.Request) {
@@ -57,18 +84,45 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
+	mux.Handle("GET /static/", staticHandler())
+
+	mux.HandleFunc("GET /anmelden", func(w http.ResponseWriter, r *http.Request) { a.authPage(w, "login", "") })
+	mux.HandleFunc("GET /einladung/{token}", func(w http.ResponseWriter, r *http.Request) {
+		a.authPage(w, "register", r.PathValue("token"))
+	})
+	mux.HandleFunc("POST /api/webauthn/register/begin", a.registerBegin)
+	mux.HandleFunc("POST /api/webauthn/register/finish", a.registerFinish)
+	mux.HandleFunc("POST /api/webauthn/login/begin", a.loginBegin)
+	mux.HandleFunc("POST /api/webauthn/login/finish", a.loginFinish)
+	mux.HandleFunc("GET /api/session", a.sessionInfo)
+	mux.Handle("POST /api/logout", a.requireUser(http.HandlerFunc(a.logout)))
 	return mux
 }
 
-func main() {
-	cfg, err := loadConfig(os.Getenv)
-	if err != nil {
-		log.Fatal(err)
-	}
+func serve(cfg Config) error {
 	app, err := newApp(cfg)
 	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	app.store.startSweeper(ctx, 24*time.Hour)
+	srv := &http.Server{Addr: cfg.Addr, Handler: app.routes(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		srv.Shutdown(shutdown)
+	}()
+	log.Printf("listening on %s, origin %s", cfg.Addr, cfg.Origin)
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+func main() {
+	if err := run(os.Args[1:], os.Getenv, os.Stdout); err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("listening on %s", cfg.Addr)
-	log.Fatal(http.ListenAndServe(cfg.Addr, app.routes()))
 }
