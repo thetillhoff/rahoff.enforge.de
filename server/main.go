@@ -96,6 +96,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/webauthn/login/finish", a.loginFinish)
 	mux.HandleFunc("GET /api/session", a.sessionInfo)
 	mux.Handle("POST /api/logout", a.requireUser(http.HandlerFunc(a.logout)))
+	a.lockRoutes(mux)
 	return mux
 }
 
