@@ -1,15 +1,3 @@
 .DS_Store
-node_modules
-/build
-/.svelte-kit
-/package
-.env
-.env.*
-!.env.example
-.vercel
-.output
-.netlify
-vite.config.js.timestamp-*
-vite.config.ts.timestamp-*
-
-/archive
+/data
+/server/e2e/node_modules

@@ -11,8 +11,7 @@
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
       "matchCurrentVersion": "!/^0/",
       "automerge": true,
-      "automergeType": "branch",
-      "ignoreTests": true
+      "automergeType": "branch"
     },
     {
       "matchUpdateTypes": ["major"],

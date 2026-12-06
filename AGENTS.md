@@ -1,0 +1,40 @@
+# rahoff website - agent instructions
+
+Showcase site for a hobby artist and goldsmith. He edits all content live in the browser. Visitor and editor text is German. Code and docs are English.
+
+## Stack
+
+- One Go binary, flat `package main` in `server/`. `modernc.org/sqlite` (pure Go, no cgo). Distroless image, user 65532, port 80.
+- `CGO_ENABLED=0` everywhere. A dependency that needs cgo is not allowed.
+- Edit mode is plain JavaScript with a JSON API. No Node build step, no htmx.
+- Pattern source: `~/code/wedding-website` (Dockerfile, CI, Flux image automation).
+
+## Run
+
+```sh
+make test   # go vet + go test
+make up     # build image, run at http://localhost:8080
+make down
+```
+
+- The image embeds the templates and assets. After a template or CSS change, run `make down && make up`.
+- Create an invite: `docker exec rahoff /rahoff invite <name>` (local) or the same through `kubectl exec ... --context=admin@hydra` (cluster).
+
+## Database and files
+
+- One connection (`SetMaxOpenConns(1)`) and `PRAGMA foreign_keys=ON`. One replica: the PVC is ReadWriteOnce.
+- The database tracks every file on disk. A file gets its row before it is written. Never delete a file without its row.
+
+## Deployment
+
+- CI builds on every push to `main` and tags the image with the plain run number.
+- Manifests: `~/code/infra/kubernetes/apps/hydra/rahoff/`. Flux image automation commits tag bumps there.
+- Passkeys are bound to the domain in `ORIGIN`. After a domain change, every user needs a new invite.
+
+## Vendored JavaScript
+
+Versions are pinned here because Renovate does not see them.
+
+| Library | Version | File |
+| ------- | ------- | ---- |
+| (added in the edit UI tasks) | | |
