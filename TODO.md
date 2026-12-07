@@ -2,7 +2,6 @@
 
 ## Go-live (needs the operator)
 
-- Create the SOPS secret `rahoff-secrets` with one random value in the key `ip-hash-key` (skill `k8s-sops-secrets`). Then enable the line `rahoff-secrets.secret.yaml` in `kubernetes/apps/hydra/rahoff/kustomization.yaml`.
 - Run `task deploy` in the infra repo for the Cloudflare entry of `rahoff.thetillhoff.de`.
 - Run `rahoff import` once on the cluster, then create the first invites. Switch off Netlify after the check.
 - Check the Impressum and Datenschutz texts (legal check by the operator).
