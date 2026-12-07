@@ -48,7 +48,7 @@ Each line: what, why, and what would reopen it. The design and plan documents ar
 
 - One Go program on `hydra`, not Cloudflare Workers: few dependencies, low maintenance, the cluster exists. Reopen if the cluster goes away.
 - Passkey login through one-time invite links, no password and no mail setup: two users. Reopen if more than a few users need access.
-- Every user can manage every other user, with no roles: two trusted users. Reopen if a person who is not fully trusted gets access.
+- Every user can manage every other user, with no roles and no log of account changes (a reset link goes to the acting user): two trusted users. Reopen if a person who is not fully trusted gets access.
 - Account rules follow the auth guide of the `microservice-architecture` skill. Left out on purpose: an account page with a list of passkeys and sessions. Reopen when a user has several devices to manage.
 - The rate limit trusts `CF-Connecting-IP`, which a caller who bypasses Cloudflare can forge. Passkeys and 256-bit tokens carry the security, and open ceremonies are capped.
 - Changes save live, no publish step: simplest for a non-technical editor. Reopen if he wants to try a rearrangement and discard it.
