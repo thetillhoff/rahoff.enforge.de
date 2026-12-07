@@ -12,8 +12,7 @@
 
 ## Known gaps
 
-- The "Benutzer" page has no browser test in `server/e2e/`.
-
+- `server/e2e/edit.js` needs seed data (pieces such as `/4-eichenstein`) that no command in the repo creates.
 - `frontend-verify` ran on the visitor pages only. Run it on the edit pages and the tool pages with a login (`--storage-state`).
 - Upload the original photos: the imported photos are about 450 px wide, which is too small for a banner.
 - The browser test (`server/e2e/edit.js`) does not cover crop, move dialog, force unlock and trash restore.

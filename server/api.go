@@ -13,7 +13,7 @@ import (
 
 type handlerFunc func(w http.ResponseWriter, r *http.Request, sess Session)
 
-func (a *App) apiRoutes(mux *http.ServeMux) {
+func (a *App) apiRoutes(mux *router) {
 	h := func(f handlerFunc) http.Handler {
 		return a.requireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			sess, _ := sessionFrom(r.Context())
@@ -35,9 +35,7 @@ func (a *App) apiRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/pages/{id}/photos/order", h(a.apiPhotoOrder))
 	mux.Handle("PATCH /api/photos/{id}", h(a.apiPatchPhoto))
 	mux.Handle("DELETE /api/photos/{id}", h(a.apiDeletePhoto))
-	mux.Handle("GET /api/users", h(a.apiUsers))
-	mux.Handle("POST /api/users/invite", h(a.apiInvite))
-	mux.Handle("DELETE /api/users/{id}", h(a.apiRemoveUser))
+	a.userRoutes(mux, h)
 	mux.Handle("GET /api/trash", h(a.apiTrash))
 	mux.Handle("POST /api/trash/{kind}/{id}/restore", h(a.apiRestore))
 }

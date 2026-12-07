@@ -17,7 +17,11 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 )
 
-const ceremonyCookie = "rahoff_ceremony"
+const (
+	ceremonyCookie = "rahoff_ceremony"
+	// maxCeremonies bounds the memory that unauthenticated callers can use.
+	maxCeremonies = 1000
+)
 
 type waUser struct {
 	User
@@ -35,7 +39,7 @@ func (u *waUser) WebAuthnCredentials() []webauthn.Credential { return u.creds }
 
 func (s *Store) loadWAUser(ctx context.Context, id int64) (*waUser, error) {
 	u := &waUser{}
-	if err := s.db.QueryRowContext(ctx, `SELECT id, name FROM users WHERE id = ?`, id).Scan(&u.ID, &u.Name); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT id, name FROM users WHERE id = ? AND disabled = 0`, id).Scan(&u.ID, &u.Name); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -98,11 +102,14 @@ func (s *Store) updateCredential(ctx context.Context, userID int64, c *webauthn.
 }
 
 type ceremony struct {
-	kind    string // register or login
+	kind    string // register, login or confirm
 	session webauthn.SessionData
 	invite  string
 	userID  int64
-	expires time.Time
+	// A confirmation is bound to one login session, action and target.
+	sessionID      int64
+	action, target string
+	expires        time.Time
 }
 
 type ceremonies struct {
@@ -121,6 +128,12 @@ func (c *ceremonies) put(v ceremony) string {
 		if now.After(e.expires) {
 			delete(c.m, k)
 		}
+	}
+	for k := range c.m {
+		if len(c.m) < maxCeremonies {
+			break
+		}
+		delete(c.m, k)
 	}
 	tok := newToken()
 	v.expires = now.Add(5 * time.Minute)
@@ -148,7 +161,7 @@ func jsonError(w http.ResponseWriter, status int, code, message string) {
 
 func (a *App) startCeremony(w http.ResponseWriter, c ceremony) {
 	http.SetCookie(w, &http.Cookie{
-		Name: ceremonyCookie, Value: a.ceremonies.put(c), Path: "/api/webauthn", MaxAge: 300,
+		Name: ceremonyCookie, Value: a.ceremonies.put(c), Path: "/api", MaxAge: 300,
 		HttpOnly: true, Secure: a.secureCookies(), SameSite: http.SameSiteStrictMode,
 	})
 }
@@ -206,7 +219,7 @@ func (a *App) registerFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := a.store.consumeInvite(r.Context(), c.invite); err != nil {
-		jsonError(w, 400, "invalid_invite", "Der Einladungslink wurde bereits verwendet.")
+		jsonError(w, 400, "invalid_invite", "Der Einladungslink ist ungültig oder abgelaufen.")
 		return
 	}
 	if err := a.store.addCredential(r.Context(), c.userID, cred); err != nil {

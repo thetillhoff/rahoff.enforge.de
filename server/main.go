@@ -53,6 +53,7 @@ type App struct {
 	store      *Store
 	wa         *webauthn.WebAuthn
 	ceremonies ceremonies
+	limiter    rateLimit
 }
 
 func newApp(cfg Config) (*App, error) {
@@ -82,7 +83,11 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (a *App) routes() http.Handler {
-	mux := http.NewServeMux()
+	return securityHeaders(a.limitAuth(a.optionalSession(a.sameSiteOnly(a.router()))))
+}
+
+func (a *App) router() *router {
+	mux := &router{ServeMux: http.NewServeMux()}
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.Handle("GET /static/", staticHandler())
 	mux.HandleFunc("GET /robots.txt", robots)
@@ -109,7 +114,7 @@ func (a *App) routes() http.Handler {
 	a.apiRoutes(mux)
 	// Unknown paths with more than one segment get the German 404 page.
 	mux.HandleFunc("/", a.notFound)
-	return securityHeaders(a.optionalSession(a.sameSiteOnly(mux)))
+	return mux
 }
 
 func serve(cfg Config) error {

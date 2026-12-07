@@ -192,7 +192,7 @@ func pathID(r *http.Request, name string) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-func (a *App) lockRoutes(mux *http.ServeMux) {
+func (a *App) lockRoutes(mux *router) {
 	protect := func(f http.HandlerFunc) http.Handler { return a.requireUser(f) }
 	acquire := func(force bool) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {

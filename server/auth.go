@@ -55,7 +55,7 @@ func (s *Store) createInvite(ctx context.Context, name string) (string, error) {
 	return s.invite(ctx, name, 0)
 }
 
-// invite with a self ID refuses the name of another user who has a passkey. Zero allows every name.
+// invite with a self ID refuses the name of another user who has a passkey or is disabled. Zero allows every name.
 func (s *Store) invite(ctx context.Context, name string, self int64) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -78,19 +78,25 @@ func (s *Store) invite(ctx context.Context, name string, self int64) (string, er
 		return "", err
 	} else if self != 0 && userID != self {
 		var taken bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM credentials WHERE user_id = ?)`, userID).Scan(&taken); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT disabled OR EXISTS(SELECT 1 FROM credentials WHERE user_id = users.id) FROM users WHERE id = ?`, userID).Scan(&taken); err != nil {
 			return "", err
 		}
 		if taken {
 			return "", ErrNameTaken
 		}
 	}
-	tok := newToken()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO invites(user_id, token_hash, expires_at) VALUES (?, ?, ?)`,
-		userID, hashToken(tok), s.now().Add(inviteTTL).Unix()); err != nil {
+	tok, err := s.insertInvite(ctx, tx, userID)
+	if err != nil {
 		return "", err
 	}
 	return tok, tx.Commit()
+}
+
+func (s *Store) insertInvite(ctx context.Context, tx *sql.Tx, userID int64) (string, error) {
+	tok := newToken()
+	_, err := tx.ExecContext(ctx, `INSERT INTO invites(user_id, token_hash, expires_at) VALUES (?, ?, ?)`,
+		userID, hashToken(tok), s.now().Add(inviteTTL).Unix())
+	return tok, err
 }
 
 // peekInvite checks an invite without using it.
@@ -98,7 +104,7 @@ func (s *Store) peekInvite(ctx context.Context, tok string) (User, error) {
 	var u User
 	err := s.db.QueryRowContext(ctx, `
 SELECT u.id, u.name FROM invites i JOIN users u ON u.id = i.user_id
-WHERE i.token_hash = ? AND i.used_at IS NULL AND i.expires_at > ?`, hashToken(tok), s.now().Unix()).Scan(&u.ID, &u.Name)
+WHERE i.token_hash = ? AND i.used_at IS NULL AND i.expires_at > ? AND u.disabled = 0`, hashToken(tok), s.now().Unix()).Scan(&u.ID, &u.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrInvalidInvite
 	}
@@ -161,7 +167,7 @@ func (s *Store) scanSession(r *sql.Row) (Session, error) {
 func (s *Store) sessionByToken(ctx context.Context, tok string, renew bool) (Session, error) {
 	sess, err := s.scanSession(s.db.QueryRowContext(ctx, `
 SELECT s.id, s.user_id, u.name, s.created_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id
-WHERE s.token_hash = ?`, hashToken(tok)))
+WHERE s.token_hash = ? AND u.disabled = 0`, hashToken(tok)))
 	if err != nil {
 		return Session{}, err
 	}
