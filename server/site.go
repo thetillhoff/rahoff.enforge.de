@@ -23,7 +23,7 @@ var templates = func() map[string]*template.Template {
 		}
 		return &tableData{Head: head, Rows: rows}
 	}}
-	for _, name := range []string{"page", "notfound", "impressum", "datenschutz", "besucher", "papierkorb"} {
+	for _, name := range []string{"page", "notfound", "impressum", "datenschutz", "besucher", "papierkorb", "benutzer"} {
 		m[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(templateFiles, "web/templates/layout.html", "web/templates/"+name+".html"))
 	}
 	return m

@@ -51,7 +51,7 @@ func hashToken(tok string) string {
 func (s *Store) createInvite(ctx context.Context, name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return "", errors.New("empty name")
+		return "", invalid("empty name")
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -165,7 +165,15 @@ func (s *Store) deleteSession(ctx context.Context, id int64) error {
 
 // removeUser deletes the user with passkeys, invites, sessions and (through them) locks.
 func (s *Store) removeUser(ctx context.Context, name string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE name = ?`, name)
+	return s.deleteUser(ctx, `DELETE FROM users WHERE name = ?`, name)
+}
+
+func (s *Store) removeUserByID(ctx context.Context, id int64) error {
+	return s.deleteUser(ctx, `DELETE FROM users WHERE id = ?`, id)
+}
+
+func (s *Store) deleteUser(ctx context.Context, query string, arg any) error {
+	res, err := s.db.ExecContext(ctx, query, arg)
 	if err != nil {
 		return err
 	}

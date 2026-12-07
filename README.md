@@ -15,7 +15,9 @@ make down
 
 ## Add a user or recover a lost passkey
 
-Run `rahoff invite <name>` where the program runs. On the cluster: `kubectl exec -n rahoff deploy/rahoff --context=admin@hydra -- /rahoff invite <name>`. Send the printed link to the user. The link works once and for 7 days. An invite for an existing name adds another passkey. `rahoff remove-user <name>` removes a user with all passkeys and sessions.
+In edit mode, open "Benutzer": enter a name, create the invite and send the link. The same page removes other users with all their passkeys and sessions. The link works once and for 7 days. An invite for an existing name adds another passkey.
+
+The first user, or a recovery when nobody can log in, needs the command line: `make invite NAME=<name>` (cluster, with the kubeconfig of the infra repo). `rahoff remove-user <name>` removes a user.
 
 ## Change the domain
 

@@ -35,6 +35,9 @@ func (a *App) apiRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/pages/{id}/photos/order", h(a.apiPhotoOrder))
 	mux.Handle("PATCH /api/photos/{id}", h(a.apiPatchPhoto))
 	mux.Handle("DELETE /api/photos/{id}", h(a.apiDeletePhoto))
+	mux.Handle("GET /api/users", h(a.apiUsers))
+	mux.Handle("POST /api/users/invite", h(a.apiInvite))
+	mux.Handle("DELETE /api/users/{id}", h(a.apiRemoveUser))
 	mux.Handle("GET /api/trash", h(a.apiTrash))
 	mux.Handle("POST /api/trash/{kind}/{id}/restore", h(a.apiRestore))
 }

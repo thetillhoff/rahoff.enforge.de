@@ -64,7 +64,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "%s/einladung/%s\n", cfg.Origin, tok)
+		fmt.Fprintln(stdout, (&App{cfg: cfg}).inviteURL(tok))
 		return nil
 	}
 	return errors.New("unknown command " + cmd + " (serve, invite <name>, remove-user <name>)")

@@ -122,3 +122,9 @@ dialog.modal h2 { margin-top: 0; }
 
 .trash-table { width: 100%; }
 .back { margin-bottom: 0; }
+
+.invite-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.invite-row .field { flex: 1 1 14rem; width: auto; }
+.user-list { list-style: none; padding: 0; }
+.user-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .5rem 0; border-bottom: 1px solid #ddd; }
+.user-list .user-name { flex: 1 1 10rem; overflow-wrap: anywhere; }

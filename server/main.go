@@ -91,6 +91,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /datenschutz", a.legal("datenschutz", "Datenschutz"))
 	mux.Handle("GET /bearbeiten/besucher", a.requireUser(http.HandlerFunc(a.statsPage)))
 	mux.Handle("GET /bearbeiten/papierkorb", a.requireUser(http.HandlerFunc(a.trashPage)))
+	mux.Handle("GET /bearbeiten/benutzer", a.requireUser(http.HandlerFunc(a.usersPage)))
 	mux.HandleFunc("GET /{$}", a.rootPage)
 	mux.HandleFunc("GET /{idslug}", a.pageByAddress)
 

@@ -18,7 +18,7 @@ make down
 ```
 
 - The image embeds the templates and assets. After a template or CSS change, run `make down && make up`.
-- Create an invite: `docker exec rahoff /rahoff invite <name>` (local) or the same through `kubectl exec ... --context=admin@hydra` (cluster).
+- Create an invite: `docker exec rahoff /rahoff invite <name>` (local) or `make invite NAME=<name>` (cluster).
 
 ## Database and files
 

@@ -188,6 +188,10 @@ func (a *App) trashPage(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, "papierkorb", PageData{DocTitle: "Papierkorb – RaHoff", NoIndex: true})
 }
 
+func (a *App) usersPage(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, http.StatusOK, "benutzer", PageData{DocTitle: "Benutzer – RaHoff", NoIndex: true})
+}
+
 func (a *App) statsPage(w http.ResponseWriter, r *http.Request) {
 	days, _ := strconv.Atoi(r.URL.Query().Get("tage"))
 	if days != 7 && days != 90 {

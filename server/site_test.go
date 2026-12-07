@@ -346,7 +346,7 @@ func TestMediaSourceOnlyForEditors(t *testing.T) {
 
 func TestToolPagesNeedLogin(t *testing.T) {
 	a := newAuthApp(t)
-	for _, path := range []string{"/bearbeiten/papierkorb", "/bearbeiten/besucher"} {
+	for _, path := range []string{"/bearbeiten/papierkorb", "/bearbeiten/besucher", "/bearbeiten/benutzer"} {
 		rec := get(a, path)
 		if rec.Code != 303 || rec.Header().Get("Location") != "/anmelden" {
 			t.Errorf("%s: %d", path, rec.Code)

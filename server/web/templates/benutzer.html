@@ -1,0 +1,15 @@
+{{define "content"}}
+<p class="back"><a href="/">← Zurück zur Startseite</a></p>
+<h1>Benutzer</h1>
+<p class="prose">Wer hier steht, kann die Webseite bearbeiten. Eine Einladung gilt 7 Tage und nur einmal.</p>
+<form id="invite-form" class="invite-form">
+  <label for="invite-name">Name</label>
+  <div class="invite-row">
+    <input id="invite-name" class="field" type="text" autocomplete="off" required>
+    <button type="submit" class="button">Einladung erstellen</button>
+  </div>
+</form>
+<div id="invite-result" aria-live="polite"></div>
+<div id="user-list" aria-live="polite">Wird geladen …</div>
+<script type="module" src="/static/edit/users.js"></script>
+{{end}}
