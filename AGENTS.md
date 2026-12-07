@@ -47,6 +47,7 @@ Each line: what, why, and what would reopen it. The design and plan documents ar
 
 - One Go program on `hydra`, not Cloudflare Workers: few dependencies, low maintenance, the cluster exists. Reopen if the cluster goes away.
 - Passkey login through one-time invite links, no password and no mail setup: two users. Reopen if more than a few users need access.
+- Every user can invite and remove users, with no roles and no passkey prompt before these actions: two trusted users. Reopen if a third person who is not fully trusted gets access.
 - Changes save live, no publish step: simplest for a non-technical editor. Reopen if he wants to try a rearrangement and discard it.
 - Deleted pages, blocks and photos stay 30 days in the trash: he can undo a mistake himself, a backup restore needs the operator.
 - Inquiries are a `mailto:` link: no mail setup and no stored form data.
