@@ -21,7 +21,10 @@ const (
 	renewWindow   = 4 * time.Hour
 )
 
-var ErrInvalidInvite = errors.New("invite is invalid, used or expired")
+var (
+	ErrInvalidInvite = errors.New("invite is invalid, used or expired")
+	ErrNameTaken     = errors.New("another user has this name")
+)
 
 type User struct {
 	ID   int64
@@ -49,6 +52,11 @@ func hashToken(tok string) string {
 
 // createInvite makes a one-time link token. An existing user gets another passkey through a new invite.
 func (s *Store) createInvite(ctx context.Context, name string) (string, error) {
+	return s.invite(ctx, name, 0)
+}
+
+// invite with a self ID refuses the name of another user who has a passkey. Zero allows every name.
+func (s *Store) invite(ctx context.Context, name string, self int64) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", invalid("empty name")
@@ -68,6 +76,14 @@ func (s *Store) createInvite(ctx context.Context, name string) (string, error) {
 		userID, _ = res.LastInsertId()
 	} else if err != nil {
 		return "", err
+	} else if self != 0 && userID != self {
+		var taken bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM credentials WHERE user_id = ?)`, userID).Scan(&taken); err != nil {
+			return "", err
+		}
+		if taken {
+			return "", ErrNameTaken
+		}
 	}
 	tok := newToken()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO invites(user_id, token_hash, expires_at) VALUES (?, ?, ?)`,

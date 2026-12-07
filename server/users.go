@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 )
 
@@ -44,14 +45,18 @@ func (a *App) apiUsers(w http.ResponseWriter, r *http.Request, sess Session) {
 
 func (a *App) inviteURL(token string) string { return a.cfg.Origin + "/einladung/" + token }
 
-func (a *App) apiInvite(w http.ResponseWriter, r *http.Request, _ Session) {
+func (a *App) apiInvite(w http.ResponseWriter, r *http.Request, sess Session) {
 	var in struct {
 		Name string `json:"name"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	token, err := a.store.createInvite(r.Context(), in.Name)
+	token, err := a.store.invite(r.Context(), in.Name, sess.UserID)
+	if errors.Is(err, ErrNameTaken) {
+		jsonError(w, 409, "name_taken", "Diesen Namen gibt es schon. Bei verlorenem Passkey bitte die Person entfernen und neu einladen.")
+		return
+	}
 	if err != nil {
 		a.fail(w, err)
 		return

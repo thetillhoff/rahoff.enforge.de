@@ -122,3 +122,23 @@ func TestUserCannotRemoveThemselves(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 }
+
+// A link for an existing name would let its holder log in as that person.
+func TestInviteFromTheBrowserCannotTakeOverAnAccount(t *testing.T) {
+	a := newAuthApp(t)
+	c := editorCookie(t, a)
+	post(a, "/api/users/invite", `{"name":"Rainer"}`, c)
+	if rec := post(a, "/api/users/invite", `{"name":"Rainer"}`, c); rec.Code != 200 {
+		t.Fatalf("new link for a pending user: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := a.store.db.Exec(`INSERT INTO credentials(user_id, cred_json, created_at) SELECT id, '{}', 0 FROM users WHERE name = 'Rainer'`); err != nil {
+		t.Fatal(err)
+	}
+	rec := post(a, "/api/users/invite", `{"name":" Rainer "}`, c)
+	if rec.Code != 409 || strings.Contains(rec.Body.String(), "einladung/") {
+		t.Fatalf("other user: %d %s", rec.Code, rec.Body)
+	}
+	if rec := post(a, "/api/users/invite", `{"name":"editor"}`, c); rec.Code != 200 {
+		t.Fatalf("own second device: %d %s", rec.Code, rec.Body)
+	}
+}
