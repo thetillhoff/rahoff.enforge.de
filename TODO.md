@@ -3,7 +3,7 @@
 ## Go-live (needs the operator)
 
 - Run `task deploy` in the infra repo for the Cloudflare entry of `rahoff.thetillhoff.de`.
-- Run `rahoff import` once on the cluster, then create the first invites. Switch off Netlify after the check.
+- Create the first invites. Switch off Netlify after the check.
 - Check the Impressum and Datenschutz texts (legal check by the operator).
 
 ## Open questions
