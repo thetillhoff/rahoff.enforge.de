@@ -142,3 +142,20 @@ func TestInviteFromTheBrowserCannotTakeOverAnAccount(t *testing.T) {
 		t.Fatalf("own second device: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// A second link kept by its creator must die when the person registers with the first one.
+func TestRedeemedInviteCancelsTheOtherLinks(t *testing.T) {
+	s := newTestStore(t)
+	sent, _ := s.createInvite(bg, "Rainer")
+	kept, _ := s.createInvite(bg, "Rainer")
+	other, _ := s.createInvite(bg, "Till")
+	if _, err := s.consumeInvite(bg, sent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.peekInvite(bg, kept); !errors.Is(err, ErrInvalidInvite) {
+		t.Fatalf("kept link: %v", err)
+	}
+	if _, err := s.peekInvite(bg, other); err != nil {
+		t.Fatalf("link of another person: %v", err)
+	}
+}

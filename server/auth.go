@@ -118,6 +118,10 @@ func (s *Store) consumeInvite(ctx context.Context, tok string) (User, error) {
 	if n, _ := res.RowsAffected(); n != 1 {
 		return User{}, ErrInvalidInvite
 	}
+	// Another open link of this person would stay a second way into the account.
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM invites WHERE user_id = ? AND used_at IS NULL`, u.ID); err != nil {
+		return User{}, err
+	}
 	return u, nil
 }
 

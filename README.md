@@ -15,7 +15,7 @@ make down
 
 ## Add a user or recover a lost passkey
 
-In edit mode, open "Benutzer": enter a name, create the invite and send the link. The same page removes other users with all their passkeys and sessions. The link works once and for 7 days. The page refuses the name of another user who has a passkey, so nobody can take over an account: for a lost passkey, remove that user and invite again. Your own name adds another device. The command line allows every name.
+In edit mode, open "Benutzer": enter a name, create the invite and send the link. The same page removes other users with all their passkeys and sessions. The link works once and for 7 days. A used link cancels all other open links of that person. The page refuses the name of another user who has a passkey, so nobody can take over an account: for a lost passkey, remove that user and invite again. Your own name adds another device. The command line allows every name.
 
 The first user, or a recovery when nobody can log in, needs the command line: `make invite NAME=<name>` (cluster, with the kubeconfig of the infra repo). `rahoff remove-user <name>` removes a user.
 
