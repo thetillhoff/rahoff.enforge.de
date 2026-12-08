@@ -2,13 +2,21 @@
 
 ## Go-live (needs the operator)
 
-- Run `task deploy` in the infra repo for the Cloudflare entry of `rahoff.thetillhoff.de`.
+- `rahoff.thetillhoff.de` does not resolve. In the infra repo: add it to `clusterDnsNames` (`pulumi/index.ts`) and add a listener in `https-gateway-thetillhoff-de.yaml`, push, then run `task deploy`. Check the site from outside.
 - Create the first invites. Switch off Netlify after the check.
 - Check the Impressum and Datenschutz texts (legal check by the operator).
 
 ## Open questions
 
 - Passkey user verification is "preferred". Test the first real login and registration with Bitwarden. If it reports the user-verified flag, switch login and registration to "required" (`server/webauthn.go`). Reason for the wait: "required" can block a user whose authenticator does not report the flag.
+
+## Sign-in hardening (proposed, not yet decided)
+
+- First: the finish calls of sign-in and registration (`server/webauthn.go`) read a request body of any size without a login. Limit it.
+- Move the invite token from the path behind `#`, so no proxy log holds it. Give the session cookie the `__Host-` prefix.
+- Redeem an invite and store the passkey in one transaction. Rate limit IPv6 per /64. Make user names unique regardless of case, with a length limit.
+- Tie the drafts in `localStorage` to the user and clear them on sign-out.
+- Before the move to `rahoff-web.de`: accept two origins, or send everyone a new invite.
 
 ## Known gaps
 
