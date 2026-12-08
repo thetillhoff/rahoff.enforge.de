@@ -59,7 +59,11 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, status int, name st
 		d.Mailto = mailtoURL(a.cfg.ContactEmail, "")
 	}
 	sess, editor := sessionFrom(r.Context())
-	d.Editor, d.UserID = editor, sess.UserID
+	d.Editor = editor
+	if editor {
+		// An ID alone can be used again after a delete.
+		d.SessionKey = fmt.Sprintf("%d-%d", sess.ID, sess.CreatedAt.Unix())
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if d.Editor {
 		w.Header().Set("Cache-Control", "private, no-store")

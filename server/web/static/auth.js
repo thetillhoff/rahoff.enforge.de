@@ -27,9 +27,9 @@
     return post('/api/webauthn/login/finish', cred.toJSON());
   }
 
-  async function register(token) {
+  async function register(token, name) {
     if (!supported()) throw new Error(noSupport);
-    const opts = await post('/api/webauthn/register/begin', { token });
+    const opts = await post('/api/webauthn/register/begin', { token, name });
     const cred = await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(opts.publicKey) });
     return post('/api/webauthn/register/finish', cred.toJSON());
   }
@@ -45,7 +45,7 @@
     try {
       const mode = document.body.dataset.mode;
       // The invite token follows "#": the browser never sends that part to a server.
-      const result = mode === 'register' ? await register(location.hash.slice(1)) : await login();
+      const result = mode === 'register' ? await register(location.hash.slice(1), document.getElementById('passkey-name').value) : await login();
       location.href = result.redirect || '/';
     } catch (err) {
       msg.textContent = err.name === 'NotAllowedError' ? 'Die Anmeldung wurde abgebrochen.' : err.message;

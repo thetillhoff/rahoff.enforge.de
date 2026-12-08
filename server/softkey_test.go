@@ -21,6 +21,8 @@ type softKey struct {
 	credID []byte
 	handle []byte
 	count  uint32
+	// presenceOnly signs with a touch and no PIN or fingerprint.
+	presenceOnly bool
 }
 
 var b64 = base64.RawURLEncoding
@@ -80,7 +82,11 @@ func (k *softKey) create(t *testing.T, o ceremonyOptions) string {
 func (k *softKey) get(t *testing.T, o ceremonyOptions) string {
 	t.Helper()
 	cd := clientData("webauthn.get", o.PublicKey.Challenge)
-	data := k.authData(0x05)
+	flags := byte(0x05) // present and verified
+	if k.presenceOnly {
+		flags = 0x01
+	}
+	data := k.authData(flags)
 	hash := sha256.Sum256(cd)
 	signed := sha256.Sum256(append(append([]byte{}, data...), hash[:]...))
 	sig, err := ecdsa.SignASN1(rand.Reader, k.key, signed[:])

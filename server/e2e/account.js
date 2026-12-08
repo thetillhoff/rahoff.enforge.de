@@ -19,6 +19,7 @@ async function authenticator(page) {
   p.on('pageerror', (e) => errors.push(e.message));
   let key = await authenticator(p);
   await p.goto(process.env.INVITE_URL);
+  await p.getByLabel('Name für diesen Passkey').fill('Erster Passkey');
   await p.getByRole('button', { name: 'Passkey einrichten' }).click();
   await p.waitForURL(base + '/');
 
@@ -26,6 +27,9 @@ async function authenticator(page) {
   const keys = p.locator('#passkey-list li');
   const sessions = p.locator('#session-list li');
   await keys.first().waitFor();
+  const first = await keys.first().innerText();
+  if (!/Erster Passkey[\s\S]*erstellt .+ \(.+ UTC\)/.test(first)) throw new Error(`first passkey: ${first}`);
+  console.log('PASS first passkey has the chosen name and both times');
   if (await p.getByRole('button', { name: /: Entfernen/ }).count()) throw new Error('the last passkey offers removal');
 
   await p.getByRole('button', { name: /Umbenennen/ }).click();
@@ -62,7 +66,9 @@ async function authenticator(page) {
     await route.fulfill({ response });
   });
   await p.getByRole('button', { name: 'Passkey hinzufügen' }).click();
-  await keys.nth(1).waitFor();
+  await p.getByRole('dialog').getByRole('textbox').fill('Telefon');
+  await p.getByRole('dialog').getByRole('button', { name: 'Weiter' }).click();
+  await keys.nth(1).getByText('Telefon', { exact: true }).waitFor();
   console.log('PASS second passkey added');
   await p.getByRole('button', { name: 'Werkstatt-Rechner: Entfernen' }).waitFor();
 
@@ -84,7 +90,7 @@ async function authenticator(page) {
   await title.press('Tab');
   await discard.waitFor();
   const stored = await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('rahoff:draft:')));
-  if (!/^rahoff:draft:\d+:\d+$/.test(stored.join())) throw new Error(`draft key: ${stored}`);
+  if (!/^rahoff:draft:\d+-\d+:\d+$/.test(stored.join())) throw new Error(`draft key: ${stored}`);
   await discard.click();
   await p.getByRole('dialog').getByRole('button', { name: 'Verwerfen' }).click();
   await p.waitForFunction(() => document.querySelector('[aria-label="Titel der Seite"]')?.value === 'Alter Titel');

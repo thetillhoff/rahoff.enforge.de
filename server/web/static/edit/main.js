@@ -84,6 +84,8 @@ const ctx = {
   async logout() {
     try { await api('POST', '/api/logout'); } catch { /* the cookie is gone either way */ }
     localStorage.removeItem('rahoff:edit');
+    draft.discardAll();
+    draft.dropDrafts();
     location.href = '/';
   },
 };
@@ -127,7 +129,7 @@ async function enter() {
   document.body.classList.add('editing');
   toggle.setAttribute('aria-pressed', 'true');
   toggle.textContent = 'Bearbeiten beenden';
-  draft.init(Number(main.dataset.userId), pageId, Number(main.dataset.updated), (err) => ctx.fail(err));
+  draft.init(main.dataset.session, pageId, Number(main.dataset.updated), (err) => ctx.fail(err));
   panel = treePanel(ctx);
   document.body.append(panel);
   const open = localStorage.getItem('rahoff:tree');

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"log"
 	"net/http"
 	"sync"
@@ -17,7 +18,8 @@ import (
 )
 
 const (
-	ceremonyCookie = "rahoff_ceremony"
+	// The __Host- prefix keeps a sibling subdomain from setting the cookie. It needs Secure and Path "/".
+	ceremonyCookie = "__Host-rahoff_ceremony"
 	// maxCeremonies bounds the memory that unauthenticated callers can use.
 	maxCeremonies = 1000
 )
@@ -104,6 +106,7 @@ type ceremony struct {
 	kind    string // register, add, login or confirm
 	session webauthn.SessionData
 	invite  string
+	keyName string
 	userID  int64
 	// A confirmation is bound to one login session, action and target.
 	sessionID      int64
@@ -160,8 +163,8 @@ func jsonError(w http.ResponseWriter, status int, code, message string) {
 
 func (a *App) startCeremony(w http.ResponseWriter, c ceremony) {
 	http.SetCookie(w, &http.Cookie{
-		Name: ceremonyCookie, Value: a.ceremonies.put(c), Path: "/api", MaxAge: 300,
-		HttpOnly: true, Secure: a.secureCookies(), SameSite: http.SameSiteStrictMode,
+		Name: ceremonyCookie, Value: a.ceremonies.put(c), Path: "/", MaxAge: 300,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
 	})
 }
 
@@ -175,13 +178,18 @@ func (a *App) takeCeremony(r *http.Request, kind string) (ceremony, bool) {
 }
 
 func (a *App) registerBegin(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Token string }
+	var in struct{ Token, Name string }
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
 		jsonError(w, 400, "bad_request", "Ungültige Anfrage.")
 		return
 	}
+	keyName, ok := passkeyName(w, r, in.Name)
+	if !ok {
+		return
+	}
 	inv, err := a.store.peekInvite(r.Context(), in.Token)
 	if err != nil {
+		a.refused(r)
 		jsonError(w, 400, "invalid_invite", "Der Einladungslink ist ungültig oder abgelaufen.")
 		return
 	}
@@ -197,7 +205,7 @@ func (a *App) registerBegin(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 500, "internal", "Es ist ein Fehler aufgetreten.")
 		return
 	}
-	a.startCeremony(w, ceremony{kind: "register", session: *session, invite: in.Token, userID: inv.ID})
+	a.startCeremony(w, ceremony{kind: "register", session: *session, invite: in.Token, userID: inv.ID, keyName: keyName})
 	writeJSON(w, 200, creation)
 }
 
@@ -214,14 +222,16 @@ func (a *App) registerFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	cred, err := a.wa.FinishRegistration(user, c.session, r)
 	if err != nil {
+		a.refused(r)
 		jsonError(w, 400, "registration_failed", "Der Passkey konnte nicht gespeichert werden.")
 		return
 	}
 	// One transaction: a failure leaves the invite usable.
 	_, err = a.store.consumeInvite(r.Context(), c.invite, func(tx *sql.Tx) error {
-		return a.store.addCredential(r.Context(), tx, c.userID, cred, deviceLabel(r.UserAgent()))
+		return a.store.addCredential(r.Context(), tx, c.userID, cred, c.keyName)
 	})
 	if errors.Is(err, ErrInvalidInvite) {
+		a.refused(r)
 		jsonError(w, 400, "invalid_invite", "Der Einladungslink ist ungültig oder abgelaufen.")
 		return
 	}
@@ -244,7 +254,7 @@ func (a *App) startSession(w http.ResponseWriter, r *http.Request, userID int64)
 }
 
 func (a *App) loginBegin(w http.ResponseWriter, r *http.Request) {
-	assertion, session, err := a.wa.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationPreferred))
+	assertion, session, err := a.wa.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationRequired))
 	if err != nil {
 		jsonError(w, 500, "internal", "Es ist ein Fehler aufgetreten.")
 		return
@@ -267,6 +277,7 @@ func (a *App) loginFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	user, cred, err := a.wa.FinishPasskeyLogin(handler, c.session, r)
 	if err != nil {
+		a.refused(r)
 		jsonError(w, 401, "login_failed", "Die Anmeldung ist fehlgeschlagen.")
 		return
 	}
@@ -289,7 +300,7 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 500, "internal", "Es ist ein Fehler aufgetreten.")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.secureCookies()})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true})
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -309,15 +320,18 @@ const authPageHTML = `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>%s</title><link rel="stylesheet" href="/static/auth.css"></head>
 <body data-mode="%s"><main><h1>%s</h1><p id="text">%s</p>
-<p><button id="go" type="button">%s</button></p><p id="msg" role="alert"></p></main>
+%s<p><button id="go" type="button">%s</button></p><p id="msg" role="alert"></p></main>
 <script src="/static/auth.js"></script></body></html>`
 
-func (a *App) authPage(w http.ResponseWriter, mode string) {
+func (a *App) authPage(w http.ResponseWriter, r *http.Request, mode string) {
 	title, text, button := "Anmelden", "Mit dem Passkey anmelden.", "Mit Passkey anmelden"
+	field := ""
 	if mode == "register" {
+		field = fmt.Sprintf(`<p><label for="passkey-name">Name für diesen Passkey</label><input id="passkey-name" type="text" maxlength="%d" value="%s"></p>`,
+			maxPasskeyName, html.EscapeString(deviceLabel(r.UserAgent())))
 		title, text, button = "Passkey einrichten", "Bitte einen Passkey speichern, zum Beispiel in Bitwarden. Er ersetzt das Passwort.", "Passkey einrichten"
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	fmt.Fprintf(w, authPageHTML, title, mode, title, text, button)
+	fmt.Fprintf(w, authPageHTML, title, mode, title, text, field, button)
 }

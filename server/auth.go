@@ -9,13 +9,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
-	sessionCookie = "rahoff_session"
+	sessionCookie = "__Host-rahoff_session"
+	maxUserName   = 40
 	inviteTTL     = 7 * 24 * time.Hour
 	sessionTTL    = 24 * time.Hour // without use
 	renewWindow   = 4 * time.Hour
@@ -25,6 +26,7 @@ const (
 var (
 	ErrInvalidInvite = errors.New("invite is invalid, used or expired")
 	ErrNameTaken     = errors.New("another user has this name")
+	ErrOwnName       = errors.New("own passkeys are added on the account page")
 )
 
 type User struct {
@@ -56,11 +58,15 @@ func (s *Store) createInvite(ctx context.Context, name string) (string, error) {
 	return s.invite(ctx, name, 0)
 }
 
-// invite with a self ID refuses the name of another user who has a passkey or is disabled. Zero allows every name.
+// invite with a self ID refuses the own name, and the name of another user who has a passkey or is disabled.
+// Zero (the command line) allows every name.
 func (s *Store) invite(ctx context.Context, name string, self int64) (string, error) {
 	name = strings.Join(strings.Fields(name), " ")
 	if name == "" {
 		return "", invalid("empty name")
+	}
+	if utf8.RuneCountInString(name) > maxUserName {
+		return "", invalid("the name is too long")
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -78,7 +84,9 @@ func (s *Store) invite(ctx context.Context, name string, self int64) (string, er
 			return "", err
 		}
 		userID, _ = res.LastInsertId()
-	} else if self != 0 && userID != self {
+	} else if self != 0 && userID == self {
+		return "", ErrOwnName
+	} else if self != 0 {
 		var taken bool
 		if err := tx.QueryRowContext(ctx, `SELECT disabled OR EXISTS(SELECT 1 FROM credentials WHERE user_id = users.id) FROM users WHERE id = ?`, userID).Scan(&taken); err != nil {
 			return "", err
@@ -273,15 +281,10 @@ func sessionFrom(ctx context.Context) (Session, bool) {
 	return s, ok
 }
 
-func (a *App) secureCookies() bool {
-	u, err := url.Parse(a.cfg.Origin)
-	return err == nil && u.Scheme == "https"
-}
-
 func (a *App) setSessionCookie(w http.ResponseWriter, tok string) {
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Value: tok, Path: "/", MaxAge: 30 * 86400,
-		HttpOnly: true, Secure: a.secureCookies(), SameSite: http.SameSiteLaxMode,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 }
 

@@ -2,19 +2,13 @@
 
 ## Go-live (needs the operator)
 
-- `rahoff.thetillhoff.de` does not resolve. In the infra repo: add it to `clusterDnsNames` (`pulumi/index.ts`) and add a listener in `https-gateway-thetillhoff-de.yaml`, push, then run `task deploy`. Check the site from outside.
+- Run `task deploy` in the infra repo: `rahoff.thetillhoff.de` has no DNS record yet. Then check the site from outside.
 - Create the first invites. Switch off Netlify after the check.
 - Check the Impressum and Datenschutz texts (legal check by the operator).
 
 ## Open questions
 
-- Passkey user verification is "preferred". Test the first real login and registration with Bitwarden. If it reports the user-verified flag, switch login and registration to "required" (`server/webauthn.go`). Reason for the wait: "required" can block a user whose authenticator does not report the flag.
-
-## Sign-in hardening (proposed, not yet decided)
-
-- Give the session cookie the `__Host-` prefix.
-- Rate limit IPv6 per /64. Limit the length of user names.
-- Decide whether sign-out removes the drafts in `localStorage`.
+- Should removing a passkey also end the sign-ins that used it?
 - Before the move to `rahoff-web.de`: accept two origins, or send everyone a new invite.
 
 ## Known gaps

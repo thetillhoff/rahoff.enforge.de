@@ -58,7 +58,9 @@ Each line: what, why, and what would reopen it. The design and plan documents ar
 - Deleted pages, blocks and photos stay 30 days in the trash: he can undo a mistake himself, a backup restore needs the operator.
 - Inquiries are a `mailto:` link: no mail setup and no stored form data.
 - Own server-side statistics, not Umami: Umami drops bots, and the visitor country comes from the Cloudflare header (the host runs through the Cloudflare proxy).
-- Passkey user verification is "preferred": "required" can lock out an authenticator that does not report it. Reopen after the first test with Bitwarden.
+- Passkeys require user verification: it worked with the same password manager on `manga-scraper`. Reopen if a device cannot sign in.
+- Local drafts belong to one sign-in and are removed with it: nothing typed stays behind on a shared device. Reopen if a crash loses work that matters.
+- Three refused attempts per IPv4 address or IPv6 /64 block for the rest of a 10 minute window; successful ones do not count, so normal use never blocks.
 
 ## Vendored JavaScript
 

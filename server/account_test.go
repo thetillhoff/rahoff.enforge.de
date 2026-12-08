@@ -252,12 +252,9 @@ func TestEndOtherSessions(t *testing.T) {
 	}
 }
 
-func TestAccountPageAndDraftOwner(t *testing.T) {
+func TestAccountPage(t *testing.T) {
 	m := newAdmin(t)
 	if rec := get(m.a, "/bearbeiten/konto", m.cookie); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Mein Konto") {
 		t.Fatalf("account page: %d", rec.Code)
-	}
-	if rec := get(m.a, "/", m.cookie); !strings.Contains(rec.Body.String(), `data-user-id="1"`) {
-		t.Error("the edit page does not name the user for the drafts")
 	}
 }

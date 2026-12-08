@@ -268,7 +268,6 @@ func TestInviteFromTheBrowserCannotTakeOverAnAccount(t *testing.T) {
 	if rec.Code != 409 || strings.Contains(rec.Body.String(), "einladung#") {
 		t.Fatalf("other user: %d %s", rec.Code, rec.Body)
 	}
-	inviteToken(t, m.invite(t, "editor")) // own second device
 }
 
 // A second link kept by its creator must die when the person registers with the first one.
@@ -298,7 +297,7 @@ func from(a *App, ip, path string) int {
 
 func TestLoginIsRateLimitedPerAddress(t *testing.T) {
 	a := newAuthApp(t)
-	for i := 0; i < authPerMinute; i++ {
+	for i := 0; i < floodPerMinute; i++ {
 		if code := from(a, "198.51.100.1", "/api/webauthn/login/begin"); code != 200 {
 			t.Fatalf("call %d: %d", i+1, code)
 		}

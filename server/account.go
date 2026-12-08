@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -33,6 +32,21 @@ func deviceLabel(userAgent string) string {
 	system := pick("unbekanntes Gerät", [2]string{"iPhone", "iPhone"}, [2]string{"iPad", "iPad"}, [2]string{"Android", "Android"},
 		[2]string{"Windows", "Windows"}, [2]string{"Mac OS X", "macOS"}, [2]string{"Linux", "Linux"})
 	return browser + " auf " + system
+}
+
+const maxPasskeyName = 60
+
+// passkeyName cleans a chosen name. Empty means a name from the device.
+func passkeyName(w http.ResponseWriter, r *http.Request, raw string) (string, bool) {
+	name := strings.Join(strings.Fields(raw), " ")
+	if utf8.RuneCountInString(name) > maxPasskeyName {
+		jsonError(w, 400, "bad_name", "Der Name ist zu lang.")
+		return "", false
+	}
+	if name == "" {
+		name = deviceLabel(r.UserAgent())
+	}
+	return name, true
 }
 
 type passkeyInfo struct {
@@ -142,15 +156,16 @@ func (a *App) apiAccount(w http.ResponseWriter, r *http.Request, sess Session) {
 	for i := range list {
 		list[i].Current = list[i].ID == sess.ID
 	}
-	writeJSON(w, 200, map[string]any{"passkeys": keys, "sessions": list})
+	writeJSON(w, 200, map[string]any{"passkeys": keys, "sessions": list, "device": deviceLabel(r.UserAgent())})
 }
 
 func (a *App) addPasskeyBegin(w http.ResponseWriter, r *http.Request, sess Session) {
-	var in struct {
-		Passkey json.RawMessage `json:"passkey"`
-	}
-	_ = json.NewDecoder(r.Body).Decode(&in) // an unreadable body has no confirmation
+	in := readAccountRequest(w, r)
 	if !a.confirmed(w, r, sess, "passkey.add", "", in.Passkey) {
+		return
+	}
+	name, ok := passkeyName(w, r, in.Name)
+	if !ok {
 		return
 	}
 	user, err := a.store.loadWAUser(r.Context(), sess.UserID)
@@ -165,7 +180,7 @@ func (a *App) addPasskeyBegin(w http.ResponseWriter, r *http.Request, sess Sessi
 		a.fail(w, fmt.Errorf("begin registration: %w", err))
 		return
 	}
-	a.startCeremony(w, ceremony{kind: "add", session: *session, sessionID: sess.ID})
+	a.startCeremony(w, ceremony{kind: "add", session: *session, sessionID: sess.ID, keyName: name})
 	writeJSON(w, 200, creation)
 }
 
@@ -182,10 +197,11 @@ func (a *App) addPasskeyFinish(w http.ResponseWriter, r *http.Request, sess Sess
 	}
 	cred, err := a.wa.FinishRegistration(user, c.session, r)
 	if err != nil {
+		a.refused(r)
 		jsonError(w, 400, "registration_failed", "Der Passkey konnte nicht gespeichert werden.")
 		return
 	}
-	if err := a.store.addCredential(r.Context(), a.store.db, sess.UserID, cred, deviceLabel(r.UserAgent())); err != nil {
+	if err := a.store.addCredential(r.Context(), a.store.db, sess.UserID, cred, c.keyName); err != nil {
 		a.fail(w, err)
 		return
 	}
@@ -205,7 +221,7 @@ func (a *App) renamePasskey(w http.ResponseWriter, r *http.Request, sess Session
 		return
 	}
 	name := strings.Join(strings.Fields(in.Name), " ")
-	if name == "" || utf8.RuneCountInString(name) > 60 {
+	if name == "" || utf8.RuneCountInString(name) > maxPasskeyName {
 		jsonError(w, 400, "bad_name", "Der Name ist leer oder zu lang.")
 		return
 	}

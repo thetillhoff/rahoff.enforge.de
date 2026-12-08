@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -94,12 +95,25 @@ type View struct {
 	PageID                  int64
 	Path, Kind, Name        string
 	Country, Referrer, Hash string
+	IPVersion               int
+}
+
+// ipVersion is 4 or 6, and 0 for an address that cannot be read.
+func ipVersion(ip string) int {
+	addr, err := netip.ParseAddr(ip)
+	switch {
+	case err != nil:
+		return 0
+	case addr.Unmap().Is4():
+		return 4
+	}
+	return 6
 }
 
 func (s *Store) recordView(ctx context.Context, v View) error {
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO views(ts, page_id, path, client_kind, client_name, country, referrer, visitor_hash) VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''))`,
-		s.now().Unix(), v.PageID, v.Path, v.Kind, v.Name, v.Country, v.Referrer, v.Hash)
+		`INSERT INTO views(ts, page_id, path, client_kind, client_name, country, referrer, visitor_hash, ip_version) VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?)`,
+		s.now().Unix(), v.PageID, v.Path, v.Kind, v.Name, v.Country, v.Referrer, v.Hash, v.IPVersion)
 	return err
 }
 
@@ -112,7 +126,7 @@ func (a *App) record(r *http.Request, pageID int64) {
 	}
 	err := a.store.recordView(r.Context(), View{
 		PageID: pageID, Path: r.URL.Path, Kind: kind, Name: name, Country: countryOf(r),
-		Referrer: referrerHost(r.Referer(), own), Hash: hashVisitor(a.cfg.IPHashKey, clientIP(r)),
+		Referrer: referrerHost(r.Referer(), own), Hash: hashVisitor(a.cfg.IPHashKey, clientIP(r)), IPVersion: ipVersion(clientIP(r)),
 	})
 	if err != nil {
 		log.Printf("record view: %v", err)
@@ -130,6 +144,7 @@ type StatsReport struct {
 	Visitors          int
 	Pages, Countries  []CountRow
 	Referrers, Agents []CountRow
+	IPVersions        []CountRow
 }
 
 func (s *Store) rows(ctx context.Context, q string, args ...any) ([]CountRow, error) {
@@ -176,6 +191,11 @@ GROUP BY country ORDER BY n DESC, 1 LIMIT 15`, from, to); err != nil {
 	if rep.Referrers, err = s.rows(ctx, `
 SELECT referrer, COUNT(*) AS n FROM views WHERE client_kind = 'person' AND referrer IS NOT NULL AND ts >= ? AND ts <= ?
 GROUP BY referrer ORDER BY n DESC, 1 LIMIT 15`, from, to); err != nil {
+		return rep, err
+	}
+	if rep.IPVersions, err = s.rows(ctx, `
+SELECT 'IPv' || ip_version, COUNT(*) FROM views WHERE client_kind = 'person' AND ip_version <> 0 AND ts >= ? AND ts <= ?
+GROUP BY ip_version ORDER BY ip_version`, from, to); err != nil {
 		return rep, err
 	}
 	rep.Agents, err = s.rows(ctx, `

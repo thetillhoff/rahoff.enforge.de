@@ -4,14 +4,15 @@
 import { api, ApiError, NetworkError, LoginCancelled } from './api.js';
 
 let pageId = 0;
-let userId = 0; // a draft belongs to the user who typed it
+let session = ''; // a draft belongs to one sign-in and ends with it
 let base = 0; // updated_at of the page when the page state was last confirmed by the server
 const pending = new Map(); // key -> { method, path, body, el }
 const chains = new Map(); // key -> promise of the last save for that key
 let onError = (err) => console.error(err);
 
-export function init(user, id, updatedAt, errorHandler) {
-  userId = user;
+export function init(sessionKey, id, updatedAt, errorHandler) {
+  session = sessionKey;
+  dropDrafts(`rahoff:draft:${session}:`);
   pageId = id;
   base = updatedAt;
   onError = errorHandler;
@@ -28,7 +29,14 @@ export function init(user, id, updatedAt, errorHandler) {
 export function setBase(updatedAt) { base = updatedAt; }
 export const hasPending = () => pending.size > 0;
 
-const storageKey = (id = pageId) => `rahoff:draft:${userId}:${id}`;
+const storageKey = (id = pageId) => `rahoff:draft:${session}:${id}`;
+
+// dropDrafts removes the stored drafts, except those that start with keep.
+export function dropDrafts(keep) {
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith('rahoff:draft:') && !(keep && key.startsWith(keep))) localStorage.removeItem(key);
+  }
+}
 
 // hasUnsaved is true when a change did not reach the server.
 export const hasUnsaved = () => [...pending.values()].some((v) => v.failed);

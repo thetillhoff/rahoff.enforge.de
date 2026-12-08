@@ -1,12 +1,13 @@
 // The account page: own passkeys and sign-ins. Adding and removing asks for the passkey first.
 
-import { $, h, toast, confirmDialog, askText, formatTime } from './ui.js';
+import { $, h, toast, confirmDialog, askText, formatTime, formatTimeUTC } from './ui.js';
 import { api } from './api.js';
 import { confirmPasskey, showError } from './passkey.js';
 
 const keyList = $('#passkey-list');
 const sessionList = $('#session-list');
 const endOthers = $('#end-others');
+let device = '';
 
 const used = (item) => (item.last_used_at ? `zuletzt genutzt ${formatTime(item.last_used_at)}` : 'noch nicht genutzt');
 
@@ -38,8 +39,10 @@ async function end(path, target) {
 }
 
 async function add() {
+  const name = await askText('Passkey hinzufügen', 'Name', device, 'Weiter');
+  if (!name) return;
   const passkey = await confirmPasskey('passkey.add', '');
-  const options = await api('POST', '/api/account/passkeys/begin', { passkey });
+  const options = await api('POST', '/api/account/passkeys/begin', { passkey, name });
   let credential;
   try {
     credential = await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options.publicKey) });
@@ -56,8 +59,9 @@ const row = (name, detail, ...actions) => h('li', {},
   h('span', { class: 'user-name' }, name), h('span', {}, detail), actions);
 
 async function render() {
-  const { passkeys, sessions } = await api('GET', '/api/account');
-  keyList.replaceChildren(h('ul', { class: 'user-list', role: 'list' }, passkeys.map((k) => row(k.name, used(k),
+  const { passkeys, sessions, device: here } = await api('GET', '/api/account');
+  device = here;
+  keyList.replaceChildren(h('ul', { class: 'user-list', role: 'list' }, passkeys.map((k) => row(k.name, `erstellt ${formatTimeUTC(k.created_at)}, ${used(k)}`,
     button('Umbenennen', k.name, () => rename(k)),
     passkeys.length > 1 ? button('Entfernen', k.name, () => remove(k)) : null))));
   sessionList.replaceChildren(h('ul', { class: 'user-list', role: 'list' }, sessions.map((s) => row(s.label,

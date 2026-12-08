@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 )
 
@@ -53,7 +54,8 @@ type App struct {
 	store      *Store
 	wa         *webauthn.WebAuthn
 	ceremonies ceremonies
-	limiter    rateLimit
+	flood      counter
+	failures   counter
 }
 
 func newApp(cfg Config) (*App, error) {
@@ -71,11 +73,16 @@ func newAppWithStore(cfg Config, store *Store) (*App, error) {
 	}
 	wa, err := webauthn.New(&webauthn.Config{
 		RPID: u.Hostname(), RPDisplayName: "RaHoff", RPOrigins: []string{cfg.Origin},
+		// A PIN, fingerprint or face, not only a touch.
+		AuthenticatorSelection: protocol.AuthenticatorSelection{UserVerification: protocol.VerificationRequired},
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &App{cfg: cfg, store: store, wa: wa}, nil
+	return &App{cfg: cfg, store: store, wa: wa,
+		flood:    counter{limit: floodPerMinute, window: time.Minute},
+		failures: counter{limit: failureLimit, window: failureWindow},
+	}, nil
 }
 
 func healthz(w http.ResponseWriter, _ *http.Request) {
@@ -101,9 +108,9 @@ func (a *App) router() *router {
 	mux.HandleFunc("GET /{$}", a.rootPage)
 	mux.HandleFunc("GET /{idslug}", a.pageByAddress)
 
-	mux.HandleFunc("GET /anmelden", func(w http.ResponseWriter, r *http.Request) { a.authPage(w, "login") })
+	mux.HandleFunc("GET /anmelden", func(w http.ResponseWriter, r *http.Request) { a.authPage(w, r, "login") })
 	// The token follows "#" in the link, so no server or proxy log holds it.
-	mux.HandleFunc("GET /einladung", func(w http.ResponseWriter, r *http.Request) { a.authPage(w, "register") })
+	mux.HandleFunc("GET /einladung", func(w http.ResponseWriter, r *http.Request) { a.authPage(w, r, "register") })
 	mux.HandleFunc("POST /api/webauthn/register/begin", a.registerBegin)
 	mux.HandleFunc("POST /api/webauthn/register/finish", a.registerFinish)
 	mux.HandleFunc("POST /api/webauthn/login/begin", a.loginBegin)

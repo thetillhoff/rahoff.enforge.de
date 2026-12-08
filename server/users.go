@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -128,7 +129,7 @@ func (a *App) confirmBegin(w http.ResponseWriter, r *http.Request, sess Session)
 		a.fail(w, err)
 		return
 	}
-	assertion, session, err := a.wa.BeginLogin(user, webauthn.WithUserVerification(protocol.VerificationPreferred))
+	assertion, session, err := a.wa.BeginLogin(user, webauthn.WithUserVerification(protocol.VerificationRequired))
 	if err != nil {
 		a.fail(w, fmt.Errorf("begin confirmation: %w", err))
 		return
@@ -162,6 +163,7 @@ func (a *App) confirmed(w http.ResponseWriter, r *http.Request, sess Session, ac
 		return a.store.updateCredential(r.Context(), user.ID, cred)
 	}()
 	if err != nil {
+		a.refused(r)
 		jsonError(w, http.StatusForbidden, "confirm_required", "Bitte die Aktion mit dem Passkey bestätigen.")
 		return false
 	}
@@ -185,7 +187,15 @@ func (a *App) apiInvite(w http.ResponseWriter, r *http.Request, sess Session) {
 	if !a.confirmed(w, r, sess, "invite", strings.TrimSpace(in.Name), in.Passkey) {
 		return
 	}
+	if utf8.RuneCountInString(strings.Join(strings.Fields(in.Name), " ")) > maxUserName {
+		jsonError(w, 400, "bad_name", fmt.Sprintf("Der Name darf höchstens %d Zeichen haben.", maxUserName))
+		return
+	}
 	token, err := a.store.invite(r.Context(), in.Name, sess.UserID)
+	if errors.Is(err, ErrOwnName) {
+		jsonError(w, 409, "own_name", "Eigene Passkeys bitte unter „Mein Konto“ hinzufügen.")
+		return
+	}
 	if errors.Is(err, ErrNameTaken) {
 		jsonError(w, 409, "name_taken", "Diesen Namen gibt es schon. Bei verlorenem Passkey bitte „Passkey zurücksetzen“ verwenden.")
 		return

@@ -220,20 +220,6 @@ func TestRequireUserWithCookie(t *testing.T) {
 	}
 }
 
-func TestCookieNotSecureOnPlainHTTPOrigin(t *testing.T) {
-	s := newTestStore(t)
-	a := &App{store: s, cfg: Config{Origin: "http://localhost:8080"}}
-	u := newTestUser(t, s)
-	tok, _, _ := s.newSession(bg, u.ID)
-	req := httptest.NewRequest("GET", "/api/x", nil)
-	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: tok})
-	rec := httptest.NewRecorder()
-	a.requireUser(http.HandlerFunc(okHandler)).ServeHTTP(rec, req)
-	if c := rec.Result().Cookies(); len(c) != 1 || c[0].Secure {
-		t.Fatalf("%+v", c)
-	}
-}
-
 func TestCrossSitePostRejected(t *testing.T) {
 	a := newAuthApp(t)
 	for name, h := range map[string]map[string]string{

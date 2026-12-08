@@ -84,6 +84,12 @@ export async function confirmDialog(title, text, okLabel, danger = false) {
   return v === 'ok';
 }
 
+// formatTimeUTC shows the time of this browser, with UTC in brackets.
+export function formatTimeUTC(unixSeconds) {
+  const utc = new Date(unixSeconds * 1000).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+  return `${formatTime(unixSeconds)} (${utc} UTC)`;
+}
+
 export function formatTime(unixSeconds) {
   return new Date(unixSeconds * 1000).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
 }
