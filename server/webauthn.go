@@ -10,6 +10,7 @@ import (
 	"html"
 	"log"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -20,8 +21,9 @@ import (
 const (
 	// The __Host- prefix keeps a sibling subdomain from setting the cookie. It needs Secure and Path "/".
 	ceremonyCookie = "__Host-rahoff_ceremony"
-	// maxCeremonies bounds the memory that unauthenticated callers can use.
-	maxCeremonies = 1000
+	// openPerAddress bounds the started, unfinished prompts of one address. With maxAddresses
+	// it bounds the memory that unauthenticated callers can use.
+	openPerAddress = 10
 )
 
 type waUser struct {
@@ -112,43 +114,81 @@ type ceremony struct {
 	sessionID      int64
 	action, target string
 	expires        time.Time
+	address        string
 }
 
 type ceremonies struct {
-	mu sync.Mutex
-	m  map[string]ceremony
+	mu        sync.Mutex
+	m         map[string]ceremony
+	byAddress map[string][]string // tokens, oldest first
 }
 
-func (c *ceremonies) put(v ceremony) string {
+func (c *ceremonies) put(address string, v ceremony) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.m == nil {
-		c.m = map[string]ceremony{}
+		c.m, c.byAddress = map[string]ceremony{}, map[string][]string{}
 	}
 	now := time.Now()
-	for k, e := range c.m {
-		if now.After(e.expires) {
-			delete(c.m, k)
+	if _, known := c.byAddress[address]; !known && len(c.byAddress) >= maxAddresses {
+		c.dropExpired(now)
+		for other := range c.byAddress {
+			if len(c.byAddress) < maxAddresses {
+				break
+			}
+			c.forget(other)
 		}
 	}
-	for k := range c.m {
-		if len(c.m) < maxCeremonies {
-			break
+	open := c.byAddress[address][:0]
+	for _, tok := range c.byAddress[address] {
+		if e, ok := c.m[tok]; ok && now.Before(e.expires) {
+			open = append(open, tok)
+		} else {
+			delete(c.m, tok)
 		}
-		delete(c.m, k)
+	}
+	for len(open) >= openPerAddress {
+		delete(c.m, open[0])
+		open = open[1:]
 	}
 	tok := newToken()
-	v.expires = now.Add(5 * time.Minute)
+	v.address, v.expires = address, now.Add(5*time.Minute)
 	c.m[tok] = v
+	c.byAddress[address] = append(open, tok)
 	return tok
+}
+
+func (c *ceremonies) forget(address string) {
+	for _, tok := range c.byAddress[address] {
+		delete(c.m, tok)
+	}
+	delete(c.byAddress, address)
+}
+
+func (c *ceremonies) dropExpired(now time.Time) {
+	for address, toks := range c.byAddress {
+		// The newest expires last.
+		if e, ok := c.m[toks[len(toks)-1]]; !ok || now.After(e.expires) {
+			c.forget(address)
+		}
+	}
 }
 
 func (c *ceremonies) take(tok string) (ceremony, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	v, ok := c.m[tok]
+	if !ok {
+		return ceremony{}, false
+	}
 	delete(c.m, tok)
-	return v, ok && time.Now().Before(v.expires)
+	open := slices.DeleteFunc(c.byAddress[v.address], func(t string) bool { return t == tok })
+	if len(open) == 0 {
+		delete(c.byAddress, v.address)
+	} else {
+		c.byAddress[v.address] = open
+	}
+	return v, time.Now().Before(v.expires)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -161,9 +201,9 @@ func jsonError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, map[string]string{"error": code, "message": message})
 }
 
-func (a *App) startCeremony(w http.ResponseWriter, c ceremony) {
+func (a *App) startCeremony(w http.ResponseWriter, r *http.Request, c ceremony) {
 	http.SetCookie(w, &http.Cookie{
-		Name: ceremonyCookie, Value: a.ceremonies.put(c), Path: "/", MaxAge: 300,
+		Name: ceremonyCookie, Value: a.ceremonies.put(addressKey(clientIP(r)), c), Path: "/", MaxAge: 300,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
 	})
 }
@@ -188,8 +228,12 @@ func (a *App) registerBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inv, err := a.store.peekInvite(r.Context(), in.Token)
+	if err == nil && a.userBlocked(r, inv.ID) {
+		tooMany(w)
+		return
+	}
 	if err != nil {
-		a.refused(r)
+		a.refused(r, 0)
 		jsonError(w, 400, "invalid_invite", "Der Einladungslink ist ungültig oder abgelaufen.")
 		return
 	}
@@ -205,7 +249,7 @@ func (a *App) registerBegin(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 500, "internal", "Es ist ein Fehler aufgetreten.")
 		return
 	}
-	a.startCeremony(w, ceremony{kind: "register", session: *session, invite: in.Token, userID: inv.ID, keyName: keyName})
+	a.startCeremony(w, r, ceremony{kind: "register", session: *session, invite: in.Token, userID: inv.ID, keyName: keyName})
 	writeJSON(w, 200, creation)
 }
 
@@ -222,7 +266,7 @@ func (a *App) registerFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	cred, err := a.wa.FinishRegistration(user, c.session, r)
 	if err != nil {
-		a.refused(r)
+		a.refused(r, c.userID)
 		jsonError(w, 400, "registration_failed", "Der Passkey konnte nicht gespeichert werden.")
 		return
 	}
@@ -231,7 +275,7 @@ func (a *App) registerFinish(w http.ResponseWriter, r *http.Request) {
 		return a.store.addCredential(r.Context(), tx, c.userID, cred, c.keyName)
 	})
 	if errors.Is(err, ErrInvalidInvite) {
-		a.refused(r)
+		a.refused(r, c.userID)
 		jsonError(w, 400, "invalid_invite", "Der Einladungslink ist ungültig oder abgelaufen.")
 		return
 	}
@@ -244,7 +288,10 @@ func (a *App) registerFinish(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) startSession(w http.ResponseWriter, r *http.Request, userID int64) {
-	tok, _, err := a.store.newSession(r.Context(), userID, deviceLabel(r.UserAgent()))
+	tok, sess, err := a.store.newSession(r.Context(), userID, deviceLabel(r.UserAgent()))
+	if err == nil {
+		_, err = a.store.db.ExecContext(r.Context(), `UPDATE sessions SET address_hash = ? WHERE id = ?`, a.addressHash(r), sess.ID)
+	}
 	if err != nil {
 		jsonError(w, 500, "internal", "Es ist ein Fehler aufgetreten.")
 		return
@@ -259,7 +306,7 @@ func (a *App) loginBegin(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 500, "internal", "Es ist ein Fehler aufgetreten.")
 		return
 	}
-	a.startCeremony(w, ceremony{kind: "login", session: *session})
+	a.startCeremony(w, r, ceremony{kind: "login", session: *session})
 	writeJSON(w, 200, assertion)
 }
 
@@ -269,20 +316,32 @@ func (a *App) loginFinish(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, "no_ceremony", "Die Anmeldung ist abgelaufen. Bitte die Seite neu laden.")
 		return
 	}
+	// The user is only claimed until the signature is checked, so a block holds for this address only.
+	var claimed int64
+	blocked := false
 	handler := func(rawID, userHandle []byte) (webauthn.User, error) {
 		if len(userHandle) != 8 {
 			return nil, errors.New("bad user handle")
 		}
-		return a.store.loadWAUser(r.Context(), int64(binary.BigEndian.Uint64(userHandle)))
+		claimed = int64(binary.BigEndian.Uint64(userHandle))
+		if blocked = a.userBlocked(r, claimed); blocked {
+			return nil, errors.New("too many refused attempts")
+		}
+		return a.store.loadWAUser(r.Context(), claimed)
 	}
 	user, cred, err := a.wa.FinishPasskeyLogin(handler, c.session, r)
+	if blocked {
+		tooMany(w)
+		return
+	}
 	if err != nil {
-		a.refused(r)
+		a.refused(r, claimed)
 		jsonError(w, 401, "login_failed", "Die Anmeldung ist fehlgeschlagen.")
 		return
 	}
 	if cred.Authenticator.CloneWarning {
 		log.Printf("login refused: clone warning for user %v", user.WebAuthnName())
+		a.refused(r, claimed)
 		jsonError(w, 401, "login_failed", "Die Anmeldung ist fehlgeschlagen.")
 		return
 	}

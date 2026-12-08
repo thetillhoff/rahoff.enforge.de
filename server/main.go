@@ -54,8 +54,9 @@ type App struct {
 	store      *Store
 	wa         *webauthn.WebAuthn
 	ceremonies ceremonies
-	flood      counter
-	failures   counter
+	// failures counts refused attempts per address, pairFailures per address and user.
+	failures     counter
+	pairFailures counter
 }
 
 func newApp(cfg Config) (*App, error) {
@@ -79,10 +80,7 @@ func newAppWithStore(cfg Config, store *Store) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &App{cfg: cfg, store: store, wa: wa,
-		flood:    counter{limit: floodPerMinute, window: time.Minute},
-		failures: counter{limit: failureLimit, window: failureWindow},
-	}, nil
+	return &App{cfg: cfg, store: store, wa: wa}, nil
 }
 
 func healthz(w http.ResponseWriter, _ *http.Request) {

@@ -60,7 +60,7 @@ Each line: what, why, and what would reopen it. The design and plan documents ar
 - Own server-side statistics, not Umami: Umami drops bots, and the visitor country comes from the Cloudflare header (the host runs through the Cloudflare proxy).
 - Passkeys require user verification: it worked with the same password manager on `manga-scraper`. Reopen if a device cannot sign in.
 - Local drafts belong to one sign-in and are removed with it: nothing typed stays behind on a shared device. Reopen if a crash loses work that matters.
-- Three refused attempts per IPv4 address or IPv6 /64 block for the rest of a 10 minute window; successful ones do not count, so normal use never blocks.
+- Limits (`ratelimit.go`): refused attempts per address and user, and per address with room for each signed-in user. Never block a user everywhere: before the signature is checked the user is only claimed, so anyone could lock them out.
 
 ## Vendored JavaScript
 

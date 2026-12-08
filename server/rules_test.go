@@ -18,7 +18,6 @@ func attempt(a *App, address, path, body string) *httptest.ResponseRecorder {
 
 func TestThreeRefusedAttemptsBlockOneAddressForTenMinutes(t *testing.T) {
 	a := newAuthApp(t)
-	a.failures.limit = 3
 	now := time.Now().Truncate(failureWindow)
 	a.store.now = func() time.Time { return now }
 	bad := func(address string) int {
@@ -51,7 +50,6 @@ func TestThreeRefusedAttemptsBlockOneAddressForTenMinutes(t *testing.T) {
 
 func TestSuccessfulSignInsAreNotCountedAsAttempts(t *testing.T) {
 	a := newAuthApp(t)
-	a.failures.limit = 3
 	k, _ := enrol(t, a, "editor")
 	for i := range 6 {
 		if rec := login(t, a, k); rec.Code != 200 {

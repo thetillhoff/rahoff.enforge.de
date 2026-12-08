@@ -180,7 +180,7 @@ func (a *App) addPasskeyBegin(w http.ResponseWriter, r *http.Request, sess Sessi
 		a.fail(w, fmt.Errorf("begin registration: %w", err))
 		return
 	}
-	a.startCeremony(w, ceremony{kind: "add", session: *session, sessionID: sess.ID, keyName: name})
+	a.startCeremony(w, r, ceremony{kind: "add", session: *session, sessionID: sess.ID, keyName: name})
 	writeJSON(w, 200, creation)
 }
 
@@ -197,7 +197,7 @@ func (a *App) addPasskeyFinish(w http.ResponseWriter, r *http.Request, sess Sess
 	}
 	cred, err := a.wa.FinishRegistration(user, c.session, r)
 	if err != nil {
-		a.refused(r)
+		a.refused(r, sess.UserID)
 		jsonError(w, 400, "registration_failed", "Der Passkey konnte nicht gespeichert werden.")
 		return
 	}

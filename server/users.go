@@ -134,12 +134,16 @@ func (a *App) confirmBegin(w http.ResponseWriter, r *http.Request, sess Session)
 		a.fail(w, fmt.Errorf("begin confirmation: %w", err))
 		return
 	}
-	a.startCeremony(w, ceremony{kind: "confirm", session: *session, sessionID: sess.ID, action: in.Action, target: in.Target})
+	a.startCeremony(w, r, ceremony{kind: "confirm", session: *session, sessionID: sess.ID, action: in.Action, target: in.Target})
 	writeJSON(w, 200, assertion)
 }
 
 // confirmed checks the signed answer. It is valid once, for this session, action and target.
 func (a *App) confirmed(w http.ResponseWriter, r *http.Request, sess Session, action, target string, signed json.RawMessage) bool {
+	if a.userBlocked(r, sess.UserID) {
+		tooMany(w)
+		return false
+	}
 	err := func() error {
 		c, ok := a.takeCeremony(r, "confirm")
 		if !ok || c.sessionID != sess.ID || c.action != action || c.target != target {
@@ -153,17 +157,19 @@ func (a *App) confirmed(w http.ResponseWriter, r *http.Request, sess Session, ac
 		if err != nil {
 			return err
 		}
+		// Only a signed answer that fails counts: a missing or expired prompt is no attempt.
 		cred, err := a.wa.ValidateLogin(user, c.session, parsed)
 		if err != nil {
+			a.refused(r, sess.UserID)
 			return err
 		}
 		if cred.Authenticator.CloneWarning {
+			a.refused(r, sess.UserID)
 			return errors.New("clone warning")
 		}
 		return a.store.updateCredential(r.Context(), user.ID, cred)
 	}()
 	if err != nil {
-		a.refused(r)
 		jsonError(w, http.StatusForbidden, "confirm_required", "Bitte die Aktion mit dem Passkey bestätigen.")
 		return false
 	}

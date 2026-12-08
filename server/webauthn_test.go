@@ -14,7 +14,6 @@ func newAuthApp(t *testing.T) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.failures.limit = 1000 // many tests provoke refusals from one address
 	return a
 }
 

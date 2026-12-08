@@ -21,7 +21,7 @@ In edit mode, open "Benutzer": enter a name, create the invite and send the link
 - "Passkey zurücksetzen": for a lost or stolen device. It removes all passkeys and sessions and gives a new link.
 - "Entfernen": deletes the account.
 
-Three refused sign-ins, invites or confirmations block an address (IPv4, or the IPv6 /64) for up to 10 minutes. More than 30 sign-in requests a minute are refused too. The link works once and for 7 days. A used link cancels all other open links of that person. The page refuses the name of another user who has a passkey, so nobody can take over an account: for a lost passkey, use "Passkey zurücksetzen". Names that differ only in case are the same name, with 40 characters at most. The command line allows every existing name.
+Three refused attempts of one user from one address (IPv4, or the IPv6 /64) block that user there for up to 10 minutes. The address as a whole has 3 refused attempts, plus 3 for each user signed in from it, at most 30. An address holds at most 10 unfinished sign-ins. The link works once and for 7 days. A used link cancels all other open links of that person. The page refuses the name of another user who has a passkey, so nobody can take over an account: for a lost passkey, use "Passkey zurücksetzen". Names that differ only in case are the same name, with 40 characters at most. The command line allows every existing name.
 
 Every passkey asks for a PIN, fingerprint or face. Under "Mein Konto" each user adds, renames and removes their own passkeys and ends other sign-ins. A sign-in ends after 24 hours without use, at the latest after 30 days. The server log records every change of users, passkeys and sessions, never a link token.
 

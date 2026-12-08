@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 )
 
 func send(a *App, method, path, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
@@ -284,46 +283,5 @@ func TestRedeemedInviteCancelsTheOtherLinks(t *testing.T) {
 	}
 	if _, err := s.peekInvite(bg, other); err != nil {
 		t.Fatalf("link of another person: %v", err)
-	}
-}
-
-func from(a *App, ip, path string) int {
-	req := httptest.NewRequest("POST", path, strings.NewReader(`{}`))
-	req.Header.Set("CF-Connecting-IP", ip)
-	rec := httptest.NewRecorder()
-	a.routes().ServeHTTP(rec, req)
-	return rec.Code
-}
-
-func TestLoginIsRateLimitedPerAddress(t *testing.T) {
-	a := newAuthApp(t)
-	for i := 0; i < floodPerMinute; i++ {
-		if code := from(a, "198.51.100.1", "/api/webauthn/login/begin"); code != 200 {
-			t.Fatalf("call %d: %d", i+1, code)
-		}
-	}
-	for _, path := range []string{"/api/webauthn/login/begin", "/api/webauthn/register/begin", "/api/users/invite"} {
-		if code := from(a, "198.51.100.1", path); code != 429 {
-			t.Errorf("%s over the limit: %d", path, code)
-		}
-	}
-	if code := from(a, "198.51.100.2", "/api/webauthn/login/begin"); code != 200 {
-		t.Errorf("another address: %d", code)
-	}
-	now := a.store.now().Add(time.Minute)
-	a.store.now = func() time.Time { return now }
-	if code := from(a, "198.51.100.1", "/api/webauthn/login/begin"); code != 200 {
-		t.Errorf("after a minute: %d", code)
-	}
-}
-
-// The address in the header can be forged, so memory has its own limit.
-func TestOpenCeremoniesAreBounded(t *testing.T) {
-	c := &ceremonies{}
-	for i := 0; i < maxCeremonies+50; i++ {
-		c.put(ceremony{kind: "login"})
-	}
-	if len(c.m) > maxCeremonies {
-		t.Fatalf("%d open ceremonies", len(c.m))
 	}
 }
