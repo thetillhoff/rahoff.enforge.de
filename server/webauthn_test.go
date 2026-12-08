@@ -83,7 +83,7 @@ func TestLoginFinishWithGarbageIs401(t *testing.T) {
 func TestInvitePageServed(t *testing.T) {
 	a := newAuthApp(t)
 	rec := httptest.NewRecorder()
-	a.routes().ServeHTTP(rec, httptest.NewRequest("GET", "/einladung/abc", nil))
+	a.routes().ServeHTTP(rec, httptest.NewRequest("GET", "/einladung", nil))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "/static/auth.js") {
 		t.Fatalf("%d", rec.Code)
 	}

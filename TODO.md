@@ -12,16 +12,15 @@
 
 ## Sign-in hardening (proposed, not yet decided)
 
-- First: the finish calls of sign-in and registration (`server/webauthn.go`) read a request body of any size without a login. Limit it.
-- Move the invite token from the path behind `#`, so no proxy log holds it. Give the session cookie the `__Host-` prefix.
-- Redeem an invite and store the passkey in one transaction. Rate limit IPv6 per /64. Make user names unique regardless of case, with a length limit.
-- Tie the drafts in `localStorage` to the user and clear them on sign-out.
+- Give the session cookie the `__Host-` prefix.
+- Rate limit IPv6 per /64. Limit the length of user names.
+- Decide whether sign-out removes the drafts in `localStorage`.
 - Before the move to `rahoff-web.de`: accept two origins, or send everyone a new invite.
 
 ## Known gaps
 
 - `server/e2e/edit.js` needs seed data (pieces such as `/4-eichenstein`) that no command in the repo creates.
-- `frontend-verify` ran on the visitor pages and the Benutzer page only. Run it on the edit pages and the other tool pages with a login (`--storage-state`).
+- `frontend-verify` ran on the visitor pages, "Benutzer" and "Mein Konto" only. Run it on the edit pages and the other tool pages with a login (`--storage-state`).
 - Upload the original photos: the imported photos are about 450 px wide, which is too small for a banner.
 - The browser test (`server/e2e/edit.js`) does not cover crop, move dialog, force unlock and trash restore.
 - The Besucher numbers count unique visitors only for the last 90 days: the hash is deleted after that.

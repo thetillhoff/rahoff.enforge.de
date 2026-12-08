@@ -18,7 +18,7 @@ var publicRoutes = map[string]bool{
 	"GET /impressum":                     true,
 	"GET /datenschutz":                   true,
 	"GET /anmelden":                      true,
-	"GET /einladung/{token}":             true,
+	"GET /einladung":                     true, // the token is behind "#"
 	"GET /api/session":                   true, // answers 401 itself
 	"POST /api/webauthn/register/begin":  true, // needs an invite token
 	"POST /api/webauthn/register/finish": true,

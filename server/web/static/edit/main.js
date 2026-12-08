@@ -1,6 +1,6 @@
 // Edit mode: starts when a logged-in user turns it on. The server renders the page, this code adds the controls.
 
-import { $, h, toast, dialog } from './ui.js';
+import { $, h, toast, dialog, confirmDialog } from './ui.js';
 import { api, ApiError, NetworkError } from './api.js';
 import * as draft from './draft.js';
 import { acquire, release } from './lock.js';
@@ -73,6 +73,14 @@ const ctx = {
     $('#tree-toggle')?.setAttribute('aria-expanded', String(on));
     if (on && panel) panel.rerender();
   },
+  async discardDraft() {
+    if (!(await confirmDialog('Ungespeicherte Änderungen verwerfen?', 'Die Seite zeigt danach wieder den gespeicherten Stand.', 'Verwerfen', true))) return;
+    // Without the server the saved state cannot be shown, so the draft stays.
+    try { await fetch(location.href, { method: 'HEAD', credentials: 'same-origin' }); } catch { this.fail(new NetworkError()); return; }
+    draft.discardAll();
+    await this.refresh();
+    draft.setStatus('Verworfen');
+  },
   async logout() {
     try { await api('POST', '/api/logout'); } catch { /* the cookie is gone either way */ }
     localStorage.removeItem('rahoff:edit');
@@ -119,7 +127,7 @@ async function enter() {
   document.body.classList.add('editing');
   toggle.setAttribute('aria-pressed', 'true');
   toggle.textContent = 'Bearbeiten beenden';
-  draft.init(pageId, Number(main.dataset.updated), (err) => ctx.fail(err));
+  draft.init(Number(main.dataset.userId), pageId, Number(main.dataset.updated), (err) => ctx.fail(err));
   panel = treePanel(ctx);
   document.body.append(panel);
   const open = localStorage.getItem('rahoff:tree');

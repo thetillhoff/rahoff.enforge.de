@@ -2,7 +2,7 @@
 
 import { $, h, toast } from './ui.js';
 import { api } from './api.js';
-import { save } from './draft.js';
+import { save, hasUnsaved } from './draft.js';
 import { chooseFiles, uploadPhotos } from './photos.js';
 import { moveDialog, deleteDialog } from './tree.js';
 
@@ -45,7 +45,9 @@ export function pageBar(ctx, page) {
     h('a', { class: 'button button--plain', href: '/bearbeiten/papierkorb' }, 'Papierkorb'),
     h('a', { class: 'button button--plain', href: '/bearbeiten/besucher' }, 'Besucher'),
     h('a', { class: 'button button--plain', href: '/bearbeiten/benutzer' }, 'Benutzer'),
+    h('a', { class: 'button button--plain', href: '/bearbeiten/konto' }, 'Mein Konto'),
     h('button', { type: 'button', class: 'button button--plain', onclick: ctx.logout }, 'Abmelden'),
-    h('span', { id: 'edit-status', class: 'edit-status', role: 'status', 'aria-live': 'polite' }));
+    h('span', { id: 'edit-status', class: 'edit-status', role: 'status', 'aria-live': 'polite' }),
+    h('button', { type: 'button', class: 'button button--danger', id: 'draft-discard', hidden: !hasUnsaved(), onclick: () => ctx.discardDraft() }, 'Ungespeichertes verwerfen'));
   return bar;
 }

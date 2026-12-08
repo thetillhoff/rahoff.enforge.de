@@ -44,7 +44,8 @@
     msg.textContent = '';
     try {
       const mode = document.body.dataset.mode;
-      const result = mode === 'register' ? await register(document.body.dataset.token) : await login();
+      // The invite token follows "#": the browser never sends that part to a server.
+      const result = mode === 'register' ? await register(location.hash.slice(1)) : await login();
       location.href = result.redirect || '/';
     } catch (err) {
       msg.textContent = err.name === 'NotAllowedError' ? 'Die Anmeldung wurde abgebrochen.' : err.message;

@@ -97,13 +97,13 @@ func (a *App) router() *router {
 	mux.Handle("GET /bearbeiten/besucher", a.requireUser(http.HandlerFunc(a.statsPage)))
 	mux.Handle("GET /bearbeiten/papierkorb", a.requireUser(http.HandlerFunc(a.trashPage)))
 	mux.Handle("GET /bearbeiten/benutzer", a.requireUser(http.HandlerFunc(a.usersPage)))
+	mux.Handle("GET /bearbeiten/konto", a.requireUser(http.HandlerFunc(a.accountPage)))
 	mux.HandleFunc("GET /{$}", a.rootPage)
 	mux.HandleFunc("GET /{idslug}", a.pageByAddress)
 
-	mux.HandleFunc("GET /anmelden", func(w http.ResponseWriter, r *http.Request) { a.authPage(w, "login", "") })
-	mux.HandleFunc("GET /einladung/{token}", func(w http.ResponseWriter, r *http.Request) {
-		a.authPage(w, "register", r.PathValue("token"))
-	})
+	mux.HandleFunc("GET /anmelden", func(w http.ResponseWriter, r *http.Request) { a.authPage(w, "login") })
+	// The token follows "#" in the link, so no server or proxy log holds it.
+	mux.HandleFunc("GET /einladung", func(w http.ResponseWriter, r *http.Request) { a.authPage(w, "register") })
 	mux.HandleFunc("POST /api/webauthn/register/begin", a.registerBegin)
 	mux.HandleFunc("POST /api/webauthn/register/finish", a.registerFinish)
 	mux.HandleFunc("POST /api/webauthn/login/begin", a.loginBegin)

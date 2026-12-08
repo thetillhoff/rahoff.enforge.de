@@ -17,8 +17,9 @@ import (
 const (
 	sessionCookie = "rahoff_session"
 	inviteTTL     = 7 * 24 * time.Hour
-	sessionTTL    = 24 * time.Hour
+	sessionTTL    = 24 * time.Hour // without use
 	renewWindow   = 4 * time.Hour
+	sessionLimit  = 30 * 24 * time.Hour // since sign-in, also with use (NIST SP 800-63B-4, AAL1)
 )
 
 var (
@@ -57,7 +58,7 @@ func (s *Store) createInvite(ctx context.Context, name string) (string, error) {
 
 // invite with a self ID refuses the name of another user who has a passkey or is disabled. Zero allows every name.
 func (s *Store) invite(ctx context.Context, name string, self int64) (string, error) {
-	name = strings.TrimSpace(name)
+	name = strings.Join(strings.Fields(name), " ")
 	if name == "" {
 		return "", invalid("empty name")
 	}
@@ -66,16 +67,17 @@ func (s *Store) invite(ctx context.Context, name string, self int64) (string, er
 		return "", err
 	}
 	defer tx.Rollback()
-	var userID int64
-	err = tx.QueryRowContext(ctx, `SELECT id FROM users WHERE name = ?`, name).Scan(&userID)
-	if errors.Is(err, sql.ErrNoRows) {
+	userID, name, err := findUser(ctx, tx, name)
+	if err != nil {
+		return "", err
+	}
+	created := userID == 0
+	if created {
 		res, err := tx.ExecContext(ctx, `INSERT INTO users(name, created_at) VALUES (?, ?)`, name, s.now().Unix())
 		if err != nil {
 			return "", err
 		}
 		userID, _ = res.LastInsertId()
-	} else if err != nil {
-		return "", err
 	} else if self != 0 && userID != self {
 		var taken bool
 		if err := tx.QueryRowContext(ctx, `SELECT disabled OR EXISTS(SELECT 1 FROM credentials WHERE user_id = users.id) FROM users WHERE id = ?`, userID).Scan(&taken); err != nil {
@@ -89,7 +91,39 @@ func (s *Store) invite(ctx context.Context, name string, self int64) (string, er
 	if err != nil {
 		return "", err
 	}
-	return tok, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	if created {
+		audit("user %q created", name)
+	}
+	return tok, nil
+}
+
+// findUser matches a name regardless of case, also outside ASCII (SQLite folds ASCII only).
+// It returns ID 0 and the given name when nobody has it.
+func findUser(ctx context.Context, tx *sql.Tx, name string) (int64, string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, name FROM users ORDER BY id`)
+	if err != nil {
+		return 0, "", err
+	}
+	defer rows.Close()
+	var foundID int64
+	found := name
+	for rows.Next() {
+		var id int64
+		var have string
+		if err := rows.Scan(&id, &have); err != nil {
+			return 0, "", err
+		}
+		if have == name {
+			return id, have, nil
+		}
+		if foundID == 0 && strings.EqualFold(have, name) {
+			foundID, found = id, have
+		}
+	}
+	return foundID, found, rows.Err()
 }
 
 func (s *Store) insertInvite(ctx context.Context, tx *sql.Tx, userID int64) (string, error) {
@@ -111,13 +145,19 @@ WHERE i.token_hash = ? AND i.used_at IS NULL AND i.expires_at > ? AND u.disabled
 	return u, err
 }
 
-// consumeInvite marks the invite as used. Two parallel calls cannot both succeed.
-func (s *Store) consumeInvite(ctx context.Context, tok string) (User, error) {
+// consumeInvite marks the invite as used and runs the given steps in the same transaction.
+// Two parallel calls cannot both succeed.
+func (s *Store) consumeInvite(ctx context.Context, tok string, steps ...func(*sql.Tx) error) (User, error) {
 	u, err := s.peekInvite(ctx, tok)
 	if err != nil {
 		return User{}, err
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE invites SET used_at = ? WHERE token_hash = ? AND used_at IS NULL`, s.now().Unix(), hashToken(tok))
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return User{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE invites SET used_at = ? WHERE token_hash = ? AND used_at IS NULL`, s.now().Unix(), hashToken(tok))
 	if err != nil {
 		return User{}, err
 	}
@@ -125,17 +165,22 @@ func (s *Store) consumeInvite(ctx context.Context, tok string) (User, error) {
 		return User{}, ErrInvalidInvite
 	}
 	// Another open link of this person would stay a second way into the account.
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM invites WHERE user_id = ? AND used_at IS NULL`, u.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM invites WHERE user_id = ? AND used_at IS NULL`, u.ID); err != nil {
 		return User{}, err
 	}
-	return u, nil
+	for _, step := range steps {
+		if err := step(tx); err != nil {
+			return User{}, err
+		}
+	}
+	return u, tx.Commit()
 }
 
-func (s *Store) newSession(ctx context.Context, userID int64) (string, Session, error) {
+func (s *Store) newSession(ctx context.Context, userID int64, label ...string) (string, Session, error) {
 	tok := newToken()
 	now := s.now()
-	res, err := s.db.ExecContext(ctx, `INSERT INTO sessions(user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)`,
-		userID, hashToken(tok), now.Unix(), now.Add(sessionTTL).Unix())
+	res, err := s.db.ExecContext(ctx, `INSERT INTO sessions(user_id, token_hash, label, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		userID, hashToken(tok), strings.Join(label, " "), now.Unix(), now.Unix(), now.Add(sessionTTL).Unix())
 	if err != nil {
 		return "", Session{}, err
 	}
@@ -163,7 +208,8 @@ func (s *Store) scanSession(r *sql.Row) (Session, error) {
 	return sess, nil
 }
 
-// sessionByToken returns the live session. With renew, a call in the last 4 hours starts a new 24 hours.
+// sessionByToken returns the live session. With renew, a call in the last 4 hours starts a new 24 hours,
+// but never past the limit since sign-in.
 func (s *Store) sessionByToken(ctx context.Context, tok string, renew bool) (Session, error) {
 	sess, err := s.scanSession(s.db.QueryRowContext(ctx, `
 SELECT s.id, s.user_id, u.name, s.created_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id
@@ -172,11 +218,22 @@ WHERE s.token_hash = ? AND u.disabled = 0`, hashToken(tok)))
 		return Session{}, err
 	}
 	now := s.now()
-	if !now.Before(sess.ExpiresAt) {
+	limit := sess.CreatedAt.Add(sessionLimit)
+	if !now.Before(sess.ExpiresAt) || !now.Before(limit) {
 		return Session{}, ErrNotFound
+	}
+	if renew {
+		// At most one write an hour.
+		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET last_used_at = ? WHERE id = ? AND COALESCE(last_used_at, 0) <= ?`,
+			now.Unix(), sess.ID, now.Add(-time.Hour).Unix()); err != nil {
+			return Session{}, err
+		}
 	}
 	if renew && sess.ExpiresAt.Sub(now) <= renewWindow {
 		sess.ExpiresAt = now.Add(sessionTTL)
+		if sess.ExpiresAt.After(limit) {
+			sess.ExpiresAt = limit
+		}
 		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET expires_at = ? WHERE id = ?`, sess.ExpiresAt.Unix(), sess.ID); err != nil {
 			return Session{}, err
 		}

@@ -59,6 +59,7 @@ type PageData struct {
 	Mailto                template.URL
 	ContactEmail          string
 	Editor                bool
+	UserID                int64
 	Stats                 *StatsReport
 }
 

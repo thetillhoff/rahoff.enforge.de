@@ -33,11 +33,17 @@ func (l *rateLimit) allow(address string, now time.Time) bool {
 	return l.count[address] <= authPerMinute
 }
 
+// maxAuthBody bounds a passkey answer. The library itself reads a body of any size.
+const maxAuthBody = 64 << 10
+
 // limitAuth guards sign-in, registration and account changes.
 func (a *App) limitAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		guarded := strings.HasPrefix(r.URL.Path, "/api/webauthn/") ||
-			(strings.HasPrefix(r.URL.Path, "/api/users") && r.Method != http.MethodGet)
+			((strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/account")) && r.Method != http.MethodGet)
+		if guarded {
+			r.Body = http.MaxBytesReader(w, r.Body, maxAuthBody)
+		}
 		if guarded && !a.limiter.allow(clientIP(r), a.store.now()) {
 			jsonError(w, http.StatusTooManyRequests, "too_many", "Zu viele Versuche. Bitte in einer Minute erneut versuchen.")
 			return

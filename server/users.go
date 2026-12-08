@@ -105,7 +105,14 @@ func (a *App) apiUsers(w http.ResponseWriter, r *http.Request, sess Session) {
 	writeJSON(w, 200, map[string]any{"users": list})
 }
 
-func (a *App) inviteURL(token string) string { return a.cfg.Origin + "/einladung/" + token }
+func (a *App) inviteURL(token string) string { return a.cfg.Origin + "/einladung#" + token }
+
+func (s *Store) userName(ctx context.Context, id int64) string {
+	var name string
+	// An unknown ID gives an empty name; the action itself reports it.
+	_ = s.db.QueryRowContext(ctx, `SELECT name FROM users WHERE id = ?`, id).Scan(&name)
+	return name
+}
 
 // confirmBegin starts the passkey prompt for one account action of this session.
 func (a *App) confirmBegin(w http.ResponseWriter, r *http.Request, sess Session) {
@@ -187,6 +194,7 @@ func (a *App) apiInvite(w http.ResponseWriter, r *http.Request, sess Session) {
 		a.fail(w, err)
 		return
 	}
+	audit("invite link for %q created by %q", strings.Join(strings.Fields(in.Name), " "), sess.UserName)
 	writeJSON(w, 200, map[string]string{"url": a.inviteURL(token)})
 }
 
@@ -206,16 +214,19 @@ func (a *App) accountAction(action string, selfAllowed bool, run func(ctx contex
 		if !a.confirmed(w, r, sess, action, strconv.FormatInt(id, 10), in.Passkey) {
 			return
 		}
+		name := a.store.userName(r.Context(), id)
 		out, err := run(r.Context(), id)
 		if err != nil {
 			a.fail(w, err)
 			return
 		}
+		audit("%s of %q by %q", action, name, sess.UserName)
 		writeJSON(w, 200, out)
 	}
 }
 
 func (a *App) userRoutes(mux *router, h func(handlerFunc) http.Handler) {
+	a.accountRoutes(mux, h)
 	done := func(err error) (map[string]string, error) { return map[string]string{}, err }
 	mux.Handle("GET /api/users", h(a.apiUsers))
 	mux.Handle("POST /api/webauthn/confirm", h(a.confirmBegin))

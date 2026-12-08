@@ -48,8 +48,11 @@ Each line: what, why, and what would reopen it. The design and plan documents ar
 
 - One Go program on `hydra`, not Cloudflare Workers: few dependencies, low maintenance, the cluster exists. Reopen if the cluster goes away.
 - Passkey login through one-time invite links, no password and no mail setup: two users. Reopen if more than a few users need access.
-- Every user can manage every other user, with no roles and no log of account changes (a reset link goes to the acting user): two trusted users. Reopen if a person who is not fully trusted gets access.
-- Account rules follow the auth guide of the `microservice-architecture` skill. Left out on purpose: an account page with a list of passkeys and sessions. Reopen when a user has several devices to manage.
+- Every user can manage every other user, with no roles (a reset link goes to the acting user): two trusted users. Reopen if a person who is not fully trusted gets access.
+- Account changes go to the server log (`audit`), without a table: enough to see who did what. The CLI prints to the operator only. Reopen if the record must outlive the pod log.
+- A session ends after 24 hours without use and 30 days after sign-in (NIST SP 800-63B-4, AAL1).
+- The invite token follows `#` in the link and travels only in a request body. Never put it in a path, query or log line.
+- Account rules follow the auth guide of the `microservice-architecture` skill.
 - The rate limit trusts `CF-Connecting-IP`, which a caller who bypasses Cloudflare can forge. Passkeys and 256-bit tokens carry the security, and open ceremonies are capped.
 - Changes save live, no publish step: simplest for a non-technical editor. Reopen if he wants to try a rearrangement and discard it.
 - Deleted pages, blocks and photos stay 30 days in the trash: he can undo a mistake himself, a backup restore needs the operator.
@@ -68,7 +71,7 @@ Versions are pinned here because Renovate does not see them.
 
 ## Browser tests
 
-`server/e2e/edit.js` (edit mode) and `server/e2e/users.js` (account actions) use a virtual passkey. They are not part of `go test`. `users.js` needs an empty database and no photo folder.
+`server/e2e/edit.js` (edit mode), `server/e2e/users.js` (actions on users) and `server/e2e/account.js` (account page, discard) use a virtual passkey. They are not part of `go test`. `users.js` and `account.js` need an empty database and no photo folder.
 
 1. Seed a data directory, start the binary with `ORIGIN=http://localhost:8099`, and create an invite: `rahoff invite <name>`.
 2. Run the script in the Playwright image (skill `playwright-bazzite`) with `INVITE_URL` set and the photo folder mounted at `/photos/Trauer`.

@@ -4,12 +4,14 @@
 import { api, ApiError, NetworkError, LoginCancelled } from './api.js';
 
 let pageId = 0;
+let userId = 0; // a draft belongs to the user who typed it
 let base = 0; // updated_at of the page when the page state was last confirmed by the server
 const pending = new Map(); // key -> { method, path, body, el }
 const chains = new Map(); // key -> promise of the last save for that key
 let onError = (err) => console.error(err);
 
-export function init(id, updatedAt, errorHandler) {
+export function init(user, id, updatedAt, errorHandler) {
+  userId = user;
   pageId = id;
   base = updatedAt;
   onError = errorHandler;
@@ -26,9 +28,24 @@ export function init(id, updatedAt, errorHandler) {
 export function setBase(updatedAt) { base = updatedAt; }
 export const hasPending = () => pending.size > 0;
 
-const storageKey = (id = pageId) => `rahoff:draft:${id}`;
+const storageKey = (id = pageId) => `rahoff:draft:${userId}:${id}`;
+
+// hasUnsaved is true when a change did not reach the server.
+export const hasUnsaved = () => [...pending.values()].some((v) => v.failed);
+
+function showDiscard() {
+  const el = document.getElementById('draft-discard');
+  if (el) el.hidden = !hasUnsaved();
+}
+
+// discardAll drops every change that did not reach the server.
+export function discardAll() {
+  pending.clear();
+  persist();
+}
 
 function persist() {
+  showDiscard();
   if (!pending.size) {
     localStorage.removeItem(storageKey());
     return;
@@ -75,6 +92,8 @@ async function attempt(key) {
   } catch (err) {
     const keep = err instanceof NetworkError || err instanceof LoginCancelled || (err instanceof ApiError && err.status >= 500);
     if (keep) {
+      item.failed = true;
+      showDiscard();
       mark(item.el, true);
       setStatus('noch nicht gespeichert', 'warn');
       return null;

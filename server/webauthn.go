@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"log"
 	"net/http"
 	"sync"
@@ -64,12 +63,12 @@ func (s *Store) loadWAUser(ctx context.Context, id int64) (*waUser, error) {
 	return u, rows.Err()
 }
 
-func (s *Store) addCredential(ctx context.Context, userID int64, c *webauthn.Credential) error {
+func (s *Store) addCredential(ctx context.Context, db execer, userID int64, c *webauthn.Credential, name string) error {
 	raw, err := json.Marshal(c)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO credentials(user_id, cred_json, created_at) VALUES (?, ?, ?)`, userID, string(raw), s.now().Unix())
+	_, err = db.ExecContext(ctx, `INSERT INTO credentials(user_id, cred_json, name, created_at) VALUES (?, ?, ?, ?)`, userID, string(raw), name, s.now().Unix())
 	return err
 }
 
@@ -94,7 +93,7 @@ func (s *Store) updateCredential(ctx context.Context, userID int64, c *webauthn.
 		var old webauthn.Credential
 		if json.Unmarshal([]byte(r.raw), &old) == nil && string(old.ID) == string(c.ID) {
 			raw, _ := json.Marshal(c)
-			_, err := s.db.ExecContext(ctx, `UPDATE credentials SET cred_json = ? WHERE id = ?`, string(raw), r.id)
+			_, err := s.db.ExecContext(ctx, `UPDATE credentials SET cred_json = ?, last_used_at = ? WHERE id = ?`, string(raw), s.now().Unix(), r.id)
 			return err
 		}
 	}
@@ -102,7 +101,7 @@ func (s *Store) updateCredential(ctx context.Context, userID int64, c *webauthn.
 }
 
 type ceremony struct {
-	kind    string // register, login or confirm
+	kind    string // register, add, login or confirm
 	session webauthn.SessionData
 	invite  string
 	userID  int64
@@ -218,19 +217,24 @@ func (a *App) registerFinish(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, "registration_failed", "Der Passkey konnte nicht gespeichert werden.")
 		return
 	}
-	if _, err := a.store.consumeInvite(r.Context(), c.invite); err != nil {
+	// One transaction: a failure leaves the invite usable.
+	_, err = a.store.consumeInvite(r.Context(), c.invite, func(tx *sql.Tx) error {
+		return a.store.addCredential(r.Context(), tx, c.userID, cred, deviceLabel(r.UserAgent()))
+	})
+	if errors.Is(err, ErrInvalidInvite) {
 		jsonError(w, 400, "invalid_invite", "Der Einladungslink ist ungültig oder abgelaufen.")
 		return
 	}
-	if err := a.store.addCredential(r.Context(), c.userID, cred); err != nil {
-		jsonError(w, 500, "internal", "Es ist ein Fehler aufgetreten.")
+	if err != nil {
+		a.fail(w, err)
 		return
 	}
+	audit("passkey added to %q through an invite link", user.Name)
 	a.startSession(w, r, c.userID)
 }
 
 func (a *App) startSession(w http.ResponseWriter, r *http.Request, userID int64) {
-	tok, _, err := a.store.newSession(r.Context(), userID)
+	tok, _, err := a.store.newSession(r.Context(), userID, deviceLabel(r.UserAgent()))
 	if err != nil {
 		jsonError(w, 500, "internal", "Es ist ein Fehler aufgetreten.")
 		return
@@ -304,16 +308,16 @@ func (a *App) sessionInfo(w http.ResponseWriter, r *http.Request) {
 const authPageHTML = `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>%s</title><link rel="stylesheet" href="/static/auth.css"></head>
-<body data-mode="%s" data-token="%s"><main><h1>%s</h1><p id="text">%s</p>
+<body data-mode="%s"><main><h1>%s</h1><p id="text">%s</p>
 <p><button id="go" type="button">%s</button></p><p id="msg" role="alert"></p></main>
 <script src="/static/auth.js"></script></body></html>`
 
-func (a *App) authPage(w http.ResponseWriter, mode, token string) {
+func (a *App) authPage(w http.ResponseWriter, mode string) {
 	title, text, button := "Anmelden", "Mit dem Passkey anmelden.", "Mit Passkey anmelden"
 	if mode == "register" {
 		title, text, button = "Passkey einrichten", "Bitte einen Passkey speichern, zum Beispiel in Bitwarden. Er ersetzt das Passwort.", "Passkey einrichten"
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	fmt.Fprintf(w, authPageHTML, title, mode, html.EscapeString(token), title, text, button)
+	fmt.Fprintf(w, authPageHTML, title, mode, title, text, button)
 }

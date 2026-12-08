@@ -1,0 +1,13 @@
+{{define "content"}}
+<p class="back"><a href="/">← Zurück zur Startseite</a></p>
+<h1>Mein Konto</h1>
+<h2>Passkeys</h2>
+<p class="prose">Mit diesen Passkeys ist die Anmeldung möglich. Ein zweiter Passkey hilft, wenn ein Gerät verloren geht.</p>
+<p><button type="button" id="add-passkey" class="button">Passkey hinzufügen</button></p>
+<div id="passkey-list" aria-live="polite">Wird geladen …</div>
+<h2>Anmeldungen</h2>
+<p class="prose">Auf diesen Geräten ist das Konto angemeldet. Eine Anmeldung endet nach 24 Stunden ohne Nutzung, spätestens nach 30 Tagen.</p>
+<div id="session-list" aria-live="polite">Wird geladen …</div>
+<p><button type="button" id="end-others" class="button button--plain" hidden>Alle anderen abmelden</button></p>
+<script type="module" src="/static/edit/account.js"></script>
+{{end}}

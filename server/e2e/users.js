@@ -16,6 +16,7 @@ async function register(browser, url) {
   await page.locator('button').first().click();
   if (!(await done).ok()) throw new Error('register failed');
   await page.waitForURL((u) => !u.pathname.startsWith('/einladung'));
+  if (!url.includes('/einladung#')) throw new Error('the token is not behind #');
   return { ctx, page };
 }
 (async () => {
