@@ -162,3 +162,12 @@ func TestADraftBelongsToOneSignIn(t *testing.T) {
 		t.Errorf("draft keys %q and %q", key(first), key(second))
 	}
 }
+
+// The header can be forged by a caller who bypasses the proxy: only an address becomes a key.
+func TestAForgedAddressHeaderIsNotStored(t *testing.T) {
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("CF-Connecting-IP", strings.Repeat("x", 100000))
+	if got := clientIP(req); got != "192.0.2.1" {
+		t.Errorf("key of %d characters", len(got))
+	}
+}

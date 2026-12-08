@@ -59,9 +59,10 @@ func hashVisitor(key []byte, ip string) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
+// clientIP is the address that Cloudflare names. Anything but an address is ignored: the value becomes a key in memory.
 func clientIP(r *http.Request) string {
-	if ip := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); ip != "" {
-		return ip
+	if addr, err := netip.ParseAddr(strings.TrimSpace(r.Header.Get("CF-Connecting-IP"))); err == nil {
+		return addr.WithZone("").String()
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
