@@ -53,7 +53,7 @@ Each line: what, why, and what would reopen it. The design and plan documents ar
 - A session ends after 24 hours without use and 30 days after sign-in (NIST SP 800-63B-4, AAL1).
 - The invite token follows `#` in the link and travels only in a request body. Never put it in a path, query or log line.
 - Account rules follow the auth guide of the `microservice-architecture` skill.
-- The rate limit trusts `CF-Connecting-IP`, which a caller who bypasses Cloudflare can forge. Passkeys and 256-bit tokens carry the security, and open ceremonies are capped.
+- A public (https) origin accepts only requests whose last `X-Forwarded-For` entry is a Cloudflare address (`upstream.go`), so `CF-Connecting-IP` is trustworthy. The list of ranges is copied by hand: if visitors of one region get 403, compare it with cloudflare.com/ips. Reopen if the site leaves Cloudflare.
 - Changes save live, no publish step: simplest for a non-technical editor. Reopen if he wants to try a rearrangement and discard it.
 - Deleted pages, blocks and photos stay 30 days in the trash: he can undo a mistake himself, a backup restore needs the operator.
 - Inquiries are a `mailto:` link: no mail setup and no stored form data.

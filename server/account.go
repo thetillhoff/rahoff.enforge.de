@@ -54,6 +54,14 @@ type passkeyInfo struct {
 	Name       string `json:"name"`
 	CreatedAt  int64  `json:"created_at"`
 	LastUsedAt *int64 `json:"last_used_at"`
+	Current    bool   `json:"current"` // this sign-in used it
+}
+
+// sessionPasskey is the passkey that the sign-in used, 0 when unknown.
+func (s *Store) sessionPasskey(ctx context.Context, sessionID int64) (int64, error) {
+	var id int64
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(credential_id, 0) FROM sessions WHERE id = ?`, sessionID).Scan(&id)
+	return id, err
 }
 
 type sessionRow struct {
@@ -156,6 +164,14 @@ func (a *App) apiAccount(w http.ResponseWriter, r *http.Request, sess Session) {
 	for i := range list {
 		list[i].Current = list[i].ID == sess.ID
 	}
+	own, err := a.store.sessionPasskey(r.Context(), sess.ID)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	for i := range keys {
+		keys[i].Current = keys[i].ID == own
+	}
 	writeJSON(w, 200, map[string]any{"passkeys": keys, "sessions": list, "device": deviceLabel(r.UserAgent())})
 }
 
@@ -201,7 +217,7 @@ func (a *App) addPasskeyFinish(w http.ResponseWriter, r *http.Request, sess Sess
 		jsonError(w, 400, "registration_failed", "Der Passkey konnte nicht gespeichert werden.")
 		return
 	}
-	if err := a.store.addCredential(r.Context(), a.store.db, sess.UserID, cred, c.keyName); err != nil {
+	if _, err := a.store.addCredential(r.Context(), a.store.db, sess.UserID, cred, c.keyName); err != nil {
 		a.fail(w, err)
 		return
 	}
@@ -241,7 +257,13 @@ func (a *App) apiRemovePasskey(w http.ResponseWriter, r *http.Request, sess Sess
 	if !a.confirmed(w, r, sess, "passkey.remove", strconv.FormatInt(id, 10), readAccountRequest(w, r).Passkey) {
 		return
 	}
-	err := a.store.removePasskey(r.Context(), sess.UserID, id)
+	own, err := a.store.sessionPasskey(r.Context(), sess.ID)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	// The sign-ins that used the passkey go with it.
+	err = a.store.removePasskey(r.Context(), sess.UserID, id)
 	if errors.Is(err, errLastPasskey) {
 		jsonError(w, 409, "last_passkey", "Der letzte Passkey kann nicht entfernt werden.")
 		return
@@ -250,8 +272,8 @@ func (a *App) apiRemovePasskey(w http.ResponseWriter, r *http.Request, sess Sess
 		a.fail(w, err)
 		return
 	}
-	audit("passkey %d of %q removed", id, sess.UserName)
-	writeJSON(w, 200, map[string]any{})
+	audit("passkey %d of %q removed, with its sign-ins", id, sess.UserName)
+	writeJSON(w, 200, map[string]any{"signed_out": id == own})
 }
 
 func (a *App) apiEndSession(w http.ResponseWriter, r *http.Request, sess Session) {

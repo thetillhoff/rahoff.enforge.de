@@ -24,9 +24,14 @@ async function rename(key) {
 }
 
 async function remove(key) {
-  if (!(await confirmDialog(`${key.name} entfernen?`, 'Mit diesem Passkey ist dann keine Anmeldung mehr möglich. Bereits angemeldete Geräte bleiben angemeldet: Bei einem verlorenen Gerät bitte danach „Alle anderen abmelden“ verwenden. Den Passkey bitte auch im Passwortmanager löschen.', 'Entfernen', true))) return;
+  const here = key.current ? ' Das betrifft auch dieses Gerät.' : '';
+  if (!(await confirmDialog(`${key.name} entfernen?`, `Mit diesem Passkey ist dann keine Anmeldung mehr möglich, und alle Anmeldungen damit enden.${here} Den Passkey bitte auch im Passwortmanager löschen.`, 'Entfernen', true))) return;
   const passkey = await confirmPasskey('passkey.remove', String(key.id));
-  await api('DELETE', `/api/account/passkeys/${key.id}`, { passkey });
+  const { signed_out: signedOut } = await api('DELETE', `/api/account/passkeys/${key.id}`, { passkey });
+  if (signedOut) {
+    location.href = '/anmelden';
+    return;
+  }
   toast('Entfernt.');
   await render();
 }

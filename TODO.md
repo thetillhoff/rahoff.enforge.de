@@ -7,8 +7,7 @@
 
 ## Open questions
 
-- Should removing a passkey also end the sign-ins that used it?
-- Accept requests only from Cloudflare (infra)? A caller who reaches the server directly can forge the address header and so block another address's sign-in for 10 minutes.
+- Alert when the Cloudflare ranges in `server/upstream.go` differ from the published list (a weekly CI check)?
 - Before the move to `rahoff-web.de`: accept two origins, or send everyone a new invite.
 
 ## Known gaps

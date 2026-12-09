@@ -88,7 +88,12 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (a *App) routes() http.Handler {
-	return securityHeaders(a.limitAuth(a.optionalSession(a.sameSiteOnly(a.router()))))
+	h := securityHeaders(a.limitAuth(a.optionalSession(a.sameSiteOnly(a.router()))))
+	// A public site runs behind Cloudflare; a local http origin has no proxy.
+	if strings.HasPrefix(a.cfg.Origin, "https://") {
+		return onlyCloudflare(h)
+	}
+	return h
 }
 
 func (a *App) router() *router {

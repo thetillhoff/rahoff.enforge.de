@@ -23,7 +23,7 @@ In edit mode, open "Benutzer": enter a name, create the invite and send the link
 
 Three refused attempts of one user from one address (IPv4, or the IPv6 /64) block that user there for up to 10 minutes. The address as a whole has 3 refused attempts, plus 3 for each user signed in from it, at most 30. An address holds at most 10 unfinished sign-ins. The link works once and for 7 days. A used link cancels all other open links of that person. The page refuses the name of another user who has a passkey, so nobody can take over an account: for a lost passkey, use "Passkey zurücksetzen". Names that differ only in case are the same name, with 40 characters at most. The command line allows every existing name.
 
-Every passkey asks for a PIN, fingerprint or face. Under "Mein Konto" each user adds, renames and removes their own passkeys and ends other sign-ins. A sign-in ends after 24 hours without use, at the latest after 30 days. The server log records every change of users, passkeys and sessions, never a link token.
+Every passkey asks for a PIN, fingerprint or face. Under "Mein Konto" each user adds, renames and removes their own passkeys and ends other sign-ins. Removing a passkey ends every sign-in that used it; the last passkey stays. A sign-in ends after 24 hours without use, at the latest after 30 days. The server log records every change of users, passkeys and sessions, never a link token.
 
 The first user, or a recovery when nobody can log in, needs the command line: `make invite NAME=<name>` (cluster, with the kubeconfig of the infra repo). `rahoff remove-user <name>` removes a user.
 

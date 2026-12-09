@@ -167,7 +167,8 @@ func (a *App) confirmed(w http.ResponseWriter, r *http.Request, sess Session, ac
 			a.refused(r, sess.UserID)
 			return errors.New("clone warning")
 		}
-		return a.store.updateCredential(r.Context(), user.ID, cred)
+		_, err = a.store.updateCredential(r.Context(), user.ID, cred)
+		return err
 	}()
 	if err != nil {
 		jsonError(w, http.StatusForbidden, "confirm_required", "Bitte die Aktion mit dem Passkey bestätigen.")

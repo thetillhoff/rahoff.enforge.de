@@ -67,20 +67,23 @@ func (s *Store) loadWAUser(ctx context.Context, id int64) (*waUser, error) {
 	return u, rows.Err()
 }
 
-func (s *Store) addCredential(ctx context.Context, db execer, userID int64, c *webauthn.Credential, name string) error {
+func (s *Store) addCredential(ctx context.Context, db execer, userID int64, c *webauthn.Credential, name string) (int64, error) {
 	raw, err := json.Marshal(c)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	_, err = db.ExecContext(ctx, `INSERT INTO credentials(user_id, cred_json, name, created_at) VALUES (?, ?, ?, ?)`, userID, string(raw), name, s.now().Unix())
-	return err
+	res, err := db.ExecContext(ctx, `INSERT INTO credentials(user_id, cred_json, name, created_at) VALUES (?, ?, ?, ?)`, userID, string(raw), name, s.now().Unix())
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
 }
 
 // updateCredential stores the new sign count after a login.
-func (s *Store) updateCredential(ctx context.Context, userID int64, c *webauthn.Credential) error {
+func (s *Store) updateCredential(ctx context.Context, userID int64, c *webauthn.Credential) (int64, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, cred_json FROM credentials WHERE user_id = ?`, userID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	type row struct {
 		id  int64
@@ -98,10 +101,10 @@ func (s *Store) updateCredential(ctx context.Context, userID int64, c *webauthn.
 		if json.Unmarshal([]byte(r.raw), &old) == nil && string(old.ID) == string(c.ID) {
 			raw, _ := json.Marshal(c)
 			_, err := s.db.ExecContext(ctx, `UPDATE credentials SET cred_json = ?, last_used_at = ? WHERE id = ?`, string(raw), s.now().Unix(), r.id)
-			return err
+			return r.id, err
 		}
 	}
-	return nil
+	return 0, ErrNotFound
 }
 
 type ceremony struct {
@@ -271,8 +274,10 @@ func (a *App) registerFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// One transaction: a failure leaves the invite usable.
-	_, err = a.store.consumeInvite(r.Context(), c.invite, func(tx *sql.Tx) error {
-		return a.store.addCredential(r.Context(), tx, c.userID, cred, c.keyName)
+	var keyID int64
+	_, err = a.store.consumeInvite(r.Context(), c.invite, func(tx *sql.Tx) (err error) {
+		keyID, err = a.store.addCredential(r.Context(), tx, c.userID, cred, c.keyName)
+		return err
 	})
 	if errors.Is(err, ErrInvalidInvite) {
 		a.refused(r, c.userID)
@@ -284,13 +289,14 @@ func (a *App) registerFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit("passkey added to %q through an invite link", user.Name)
-	a.startSession(w, r, c.userID)
+	a.startSession(w, r, c.userID, keyID)
 }
 
-func (a *App) startSession(w http.ResponseWriter, r *http.Request, userID int64) {
+// startSession signs in with the passkey of row keyID.
+func (a *App) startSession(w http.ResponseWriter, r *http.Request, userID, keyID int64) {
 	tok, sess, err := a.store.newSession(r.Context(), userID, deviceLabel(r.UserAgent()))
 	if err == nil {
-		_, err = a.store.db.ExecContext(r.Context(), `UPDATE sessions SET address_hash = ? WHERE id = ?`, a.addressHash(r), sess.ID)
+		_, err = a.store.db.ExecContext(r.Context(), `UPDATE sessions SET address_hash = ?, credential_id = ? WHERE id = ?`, a.addressHash(r), keyID, sess.ID)
 	}
 	if err != nil {
 		jsonError(w, 500, "internal", "Es ist ein Fehler aufgetreten.")
@@ -346,11 +352,12 @@ func (a *App) loginFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := user.(*waUser)
-	if err := a.store.updateCredential(r.Context(), u.ID, cred); err != nil {
+	keyID, err := a.store.updateCredential(r.Context(), u.ID, cred)
+	if err != nil {
 		jsonError(w, 500, "internal", "Es ist ein Fehler aufgetreten.")
 		return
 	}
-	a.startSession(w, r, u.ID)
+	a.startSession(w, r, u.ID, keyID)
 }
 
 func (a *App) logout(w http.ResponseWriter, r *http.Request) {
