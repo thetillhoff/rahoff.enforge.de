@@ -2,13 +2,13 @@
 
 ## Go-live (needs the operator)
 
-- Run `task deploy` in the infra repo: `rahoff.thetillhoff.de` has no DNS record yet. Then check the site from outside.
 - Create the first invites. Switch off Netlify after the check.
 - Check the Impressum and Datenschutz texts (legal check by the operator).
 
 ## Open questions
 
 - Should removing a passkey also end the sign-ins that used it?
+- Accept requests only from Cloudflare (infra)? A caller who reaches the server directly can forge the address header and so block another address's sign-in for 10 minutes.
 - Before the move to `rahoff-web.de`: accept two origins, or send everyone a new invite.
 
 ## Known gaps
