@@ -29,7 +29,7 @@ async function remove(key) {
   const passkey = await confirmPasskey('passkey.remove', String(key.id));
   const { signed_out: signedOut } = await api('DELETE', `/api/account/passkeys/${key.id}`, { passkey });
   if (signedOut) {
-    location.href = '/anmelden';
+    location.href = '/login';
     return;
   }
   toast('Entfernt.');

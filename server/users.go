@@ -106,7 +106,7 @@ func (a *App) apiUsers(w http.ResponseWriter, r *http.Request, sess Session) {
 	writeJSON(w, 200, map[string]any{"users": list})
 }
 
-func (a *App) inviteURL(token string) string { return a.cfg.Origin + "/einladung#" + token }
+func (a *App) inviteURL(token string) string { return a.cfg.Origin + "/invite#" + token }
 
 func (s *Store) userName(ctx context.Context, id int64) string {
 	var name string

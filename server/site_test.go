@@ -285,11 +285,11 @@ func TestOldRoutesAre404(t *testing.T) {
 
 func TestLegalPages(t *testing.T) {
 	a := newAuthApp(t)
-	imp := get(a, "/impressum")
+	imp := get(a, "/imprint")
 	if imp.Code != 200 || !strings.Contains(imp.Body.String(), "§ 5 DDG") || !strings.Contains(imp.Body.String(), "Rainer Hoffmann") {
 		t.Fatalf("impressum %d", imp.Code)
 	}
-	dsg := get(a, "/datenschutz")
+	dsg := get(a, "/privacy")
 	if dsg.Code != 200 || !strings.Contains(dsg.Body.String(), "Cloudflare") || !strings.Contains(dsg.Body.String(), "90 Tage") {
 		t.Fatalf("datenschutz %d", dsg.Code)
 	}
@@ -346,9 +346,9 @@ func TestMediaSourceOnlyForEditors(t *testing.T) {
 
 func TestToolPagesNeedLogin(t *testing.T) {
 	a := newAuthApp(t)
-	for _, path := range []string{"/bearbeiten/papierkorb", "/bearbeiten/besucher", "/bearbeiten/benutzer"} {
+	for _, path := range []string{"/edit/trash", "/edit/visitors", "/edit/users"} {
 		rec := get(a, path)
-		if rec.Code != 303 || rec.Header().Get("Location") != "/anmelden" {
+		if rec.Code != 303 || rec.Header().Get("Location") != "/login" {
 			t.Errorf("%s: %d", path, rec.Code)
 		}
 		rec = get(a, path, editorCookie(t, a))

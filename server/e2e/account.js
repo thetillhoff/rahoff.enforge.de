@@ -23,7 +23,7 @@ async function authenticator(page) {
   await p.getByRole('button', { name: 'Passkey einrichten' }).click();
   await p.waitForURL(base + '/');
 
-  await p.goto(base + '/bearbeiten/konto');
+  await p.goto(base + '/edit/account');
   const keys = p.locator('#passkey-list li');
   const sessions = p.locator('#session-list li');
   await keys.first().waitFor();
@@ -44,7 +44,7 @@ async function authenticator(page) {
   const o = await other.newPage();
   const otherKey = await authenticator(o);
   await otherKey.cdp.send('WebAuthn.addCredential', { authenticatorId: otherKey.id, credential: { ...credentials[0], signCount: credentials[0].signCount + 100 } });
-  await o.goto(base + '/anmelden');
+  await o.goto(base + '/login');
   await o.getByRole('button', { name: 'Mit Passkey anmelden' }).click();
   await o.waitForURL(base + '/');
   await key.cdp.send('WebAuthn.removeCredential', { authenticatorId: key.id, credentialId: credentials[0].credentialId });
@@ -53,8 +53,8 @@ async function authenticator(page) {
   await sessions.nth(1).waitFor();
   await p.getByRole('button', { name: 'Alle anderen abmelden' }).click();
   await sessions.nth(1).waitFor({ state: 'detached' });
-  await o.goto(base + '/bearbeiten/konto');
-  if (!o.url().endsWith('/anmelden')) throw new Error('the other device is still signed in');
+  await o.goto(base + '/edit/account');
+  if (!o.url().endsWith('/login')) throw new Error('the other device is still signed in');
   console.log('PASS other sign-ins ended');
 
   // Add a passkey of a second authenticator: it replaces the first one between the confirmation and the registration.

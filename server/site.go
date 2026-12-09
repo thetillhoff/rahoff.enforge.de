@@ -23,7 +23,7 @@ var templates = func() map[string]*template.Template {
 		}
 		return &tableData{Head: head, Rows: rows}
 	}}
-	for _, name := range []string{"page", "notfound", "impressum", "datenschutz", "besucher", "papierkorb", "benutzer", "konto"} {
+	for _, name := range []string{"page", "notfound", "imprint", "privacy", "visitors", "trash", "users", "account"} {
 		m[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(templateFiles, "web/templates/layout.html", "web/templates/"+name+".html"))
 	}
 	return m
@@ -247,5 +247,5 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 
 func robots(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Write([]byte("User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /anmelden\nDisallow: /einladung\nDisallow: /bearbeiten/\n"))
+	w.Write([]byte("User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /login\nDisallow: /invite\nDisallow: /edit/\n"))
 }

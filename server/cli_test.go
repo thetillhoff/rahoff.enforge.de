@@ -18,7 +18,7 @@ func TestInviteCommandPrintsURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	line := strings.TrimSpace(out.String())
-	prefix := "http://localhost:8080/einladung#"
+	prefix := "http://localhost:8080/invite#"
 	if !strings.HasPrefix(line, prefix) || len(line) < len(prefix)+20 {
 		t.Fatalf("output %q", line)
 	}

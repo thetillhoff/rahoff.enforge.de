@@ -15,8 +15,8 @@ async function register(browser, url) {
   const done = page.waitForResponse((r) => r.url().includes('/api/webauthn/register/finish'));
   await page.locator('button').first().click();
   if (!(await done).ok()) throw new Error('register failed');
-  await page.waitForURL((u) => !u.pathname.startsWith('/einladung'));
-  if (!url.includes('/einladung#')) throw new Error('the token is not behind #');
+  await page.waitForURL((u) => !u.pathname.startsWith('/invite'));
+  if (!url.includes('/invite#')) throw new Error('the token is not behind #');
   return { ctx, page };
 }
 (async () => {
@@ -30,9 +30,9 @@ async function register(browser, url) {
     await p.getByRole('button', { name: `Zweite Person: ${label}` }).click();
     if (confirm) await p.getByRole('dialog').getByRole('button', { name: label }).click();
   };
-  const loggedOut = async (s) => { await s.page.goto(base + '/bearbeiten/benutzer'); if (!s.page.url().endsWith('/anmelden')) throw new Error('still logged in'); };
+  const loggedOut = async (s) => { await s.page.goto(base + '/edit/users'); if (!s.page.url().endsWith('/login')) throw new Error('still logged in'); };
 
-  await p.goto(base + '/bearbeiten/benutzer');
+  await p.goto(base + '/edit/users');
   await p.getByLabel('Name').fill('Zweite Person');
   await p.getByRole('button', { name: 'Einladung erstellen' }).click();
   const link = await p.locator('#invite-url').inputValue();

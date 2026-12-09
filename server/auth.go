@@ -302,7 +302,7 @@ func (a *App) requireUser(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login_required", "message": "Bitte erneut anmelden."})
 			return
 		}
-		http.Redirect(w, r, "/anmelden", http.StatusSeeOther)
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
 	})
 }
 

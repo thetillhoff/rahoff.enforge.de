@@ -44,13 +44,13 @@ func TestFinishCallsStopReadingAHugeBody(t *testing.T) {
 func TestInviteLinkKeepsTheTokenBehindTheHash(t *testing.T) {
 	m := newAdmin(t)
 	rec := m.invite(t, "Neu")
-	if !strings.Contains(rec.Body.String(), "http://localhost:8080/einladung#") {
+	if !strings.Contains(rec.Body.String(), "http://localhost:8080/invite#") {
 		t.Fatalf("link: %s", rec.Body)
 	}
-	if page := get(m.a, "/einladung"); page.Code != 200 {
+	if page := get(m.a, "/invite"); page.Code != 200 {
 		t.Errorf("invite page: %d", page.Code)
 	}
-	if old := get(m.a, "/einladung/abc"); old.Code != 404 {
+	if old := get(m.a, "/invite/abc"); old.Code != 404 {
 		t.Errorf("a token in the path: %d", old.Code)
 	}
 }
@@ -254,7 +254,7 @@ func TestEndOtherSessions(t *testing.T) {
 
 func TestAccountPage(t *testing.T) {
 	m := newAdmin(t)
-	if rec := get(m.a, "/bearbeiten/konto", m.cookie); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Mein Konto") {
+	if rec := get(m.a, "/edit/account", m.cookie); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Mein Konto") {
 		t.Fatalf("account page: %d", rec.Code)
 	}
 }

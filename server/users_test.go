@@ -89,7 +89,7 @@ func inviteToken(t *testing.T, rec *httptest.ResponseRecorder) string {
 	t.Helper()
 	var out struct{ URL string }
 	json.Unmarshal(rec.Body.Bytes(), &out)
-	token, ok := strings.CutPrefix(out.URL, "http://localhost:8080/einladung#")
+	token, ok := strings.CutPrefix(out.URL, "http://localhost:8080/invite#")
 	if rec.Code != 200 || !ok {
 		t.Fatalf("no link: %d %s", rec.Code, rec.Body)
 	}
@@ -264,7 +264,7 @@ func TestInviteFromTheBrowserCannotTakeOverAnAccount(t *testing.T) {
 		t.Fatalf("redeem: %d %s", rec.Code, rec.Body)
 	}
 	rec := m.invite(t, " Rainer ")
-	if rec.Code != 409 || strings.Contains(rec.Body.String(), "einladung#") {
+	if rec.Code != 409 || strings.Contains(rec.Body.String(), "invite#") {
 		t.Fatalf("other user: %d %s", rec.Code, rec.Body)
 	}
 }
