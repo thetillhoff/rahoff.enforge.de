@@ -199,18 +199,18 @@ func TestStatsReportCounts(t *testing.T) {
 func TestStatsPageNeedsLoginAndShowsNumbers(t *testing.T) {
 	a := statsApp(t)
 	rec := httptest.NewRecorder()
-	a.routes().ServeHTTP(rec, httptest.NewRequest("GET", "/bearbeiten/besucher", nil))
+	a.routes().ServeHTTP(rec, httptest.NewRequest("GET", "/edit/visitors", nil))
 	if rec.Code != 303 {
 		t.Fatalf("without login: %d", rec.Code)
 	}
 	p := visible(t, a.store, 1, "piece", "Ring")
 	get(a, pageURL(p))
-	rec = get(a, "/bearbeiten/besucher?tage=7", editorCookie(t, a))
+	rec = get(a, "/edit/visitors?tage=7", editorCookie(t, a))
 	body := rec.Body.String()
 	if rec.Code != 200 || !strings.Contains(body, "Besucher") || !strings.Contains(body, "Ring") || !strings.Contains(body, "7 Tage") {
 		t.Fatalf("%d\n%s", rec.Code, body)
 	}
-	if rec = get(a, "/bearbeiten/besucher?tage=abc", editorCookie(t, a)); rec.Code != 200 || !strings.Contains(rec.Body.String(), "30 Tage") {
+	if rec = get(a, "/edit/visitors?tage=abc", editorCookie(t, a)); rec.Code != 200 || !strings.Contains(rec.Body.String(), "30 Tage") {
 		t.Fatalf("invalid range falls back to 30 days: %d", rec.Code)
 	}
 	_ = http.StatusOK

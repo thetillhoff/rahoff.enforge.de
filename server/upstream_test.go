@@ -31,7 +31,7 @@ func TestOnlyCloudflareReachesThePublicSite(t *testing.T) {
 		"a second header line is last":    {[]string{"162.159.121.60", "188.195.167.231"}, "/", 403},
 		"no header":                       {nil, "/", 403},
 		"the health check of the kubelet": {nil, "/healthz", 200},
-		"sign-in calls too":               {[]string{"188.195.167.231"}, "/anmelden", 403},
+		"sign-in calls too":               {[]string{"188.195.167.231"}, "/login", 403},
 	} {
 		req := httptest.NewRequest("GET", tc.path, nil)
 		for _, v := range tc.forwarded {

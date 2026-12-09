@@ -99,7 +99,7 @@ func TestTheFirstPasskeyGetsTheChosenName(t *testing.T) {
 	if got := m.account(t).Passkeys[0].Name; got != "Werkstatt Tablet" {
 		t.Errorf("name %q", got)
 	}
-	page := get(a, "/einladung")
+	page := get(a, "/invite")
 	if !strings.Contains(page.Body.String(), `id="passkey-name"`) {
 		t.Error("the setup page asks for no name")
 	}

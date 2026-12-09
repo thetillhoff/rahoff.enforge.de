@@ -196,8 +196,8 @@ func TestAPIWithoutSessionIs401JSON(t *testing.T) {
 func TestPageWithoutSessionRedirectsToLogin(t *testing.T) {
 	a := &App{store: newTestStore(t)}
 	rec := httptest.NewRecorder()
-	a.requireUser(http.HandlerFunc(okHandler)).ServeHTTP(rec, httptest.NewRequest("GET", "/bearbeiten/besucher", nil))
-	if rec.Code != 303 || rec.Header().Get("Location") != "/anmelden" {
+	a.requireUser(http.HandlerFunc(okHandler)).ServeHTTP(rec, httptest.NewRequest("GET", "/edit/visitors", nil))
+	if rec.Code != 303 || rec.Header().Get("Location") != "/login" {
 		t.Fatalf("%d %q", rec.Code, rec.Header().Get("Location"))
 	}
 }

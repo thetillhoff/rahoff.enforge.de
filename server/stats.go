@@ -206,15 +206,15 @@ GROUP BY client_name ORDER BY n DESC, 1 LIMIT 15`, from, to)
 }
 
 func (a *App) trashPage(w http.ResponseWriter, r *http.Request) {
-	a.render(w, r, http.StatusOK, "papierkorb", PageData{DocTitle: "Papierkorb – RaHoff", NoIndex: true})
+	a.render(w, r, http.StatusOK, "trash", PageData{DocTitle: "Papierkorb – RaHoff", NoIndex: true})
 }
 
 func (a *App) usersPage(w http.ResponseWriter, r *http.Request) {
-	a.render(w, r, http.StatusOK, "benutzer", PageData{DocTitle: "Benutzer – RaHoff", NoIndex: true})
+	a.render(w, r, http.StatusOK, "users", PageData{DocTitle: "Benutzer – RaHoff", NoIndex: true})
 }
 
 func (a *App) accountPage(w http.ResponseWriter, r *http.Request) {
-	a.render(w, r, http.StatusOK, "konto", PageData{DocTitle: "Mein Konto – RaHoff", NoIndex: true})
+	a.render(w, r, http.StatusOK, "account", PageData{DocTitle: "Mein Konto – RaHoff", NoIndex: true})
 }
 
 func (a *App) statsPage(w http.ResponseWriter, r *http.Request) {
@@ -227,5 +227,5 @@ func (a *App) statsPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal server error", 500)
 		return
 	}
-	a.render(w, r, http.StatusOK, "besucher", PageData{DocTitle: "Besucher – RaHoff", NoIndex: true, Stats: &rep})
+	a.render(w, r, http.StatusOK, "visitors", PageData{DocTitle: "Besucher – RaHoff", NoIndex: true, Stats: &rep})
 }

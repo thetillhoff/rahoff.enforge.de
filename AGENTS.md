@@ -33,6 +33,7 @@ make down
 
 ## Rules
 
+- Fixed routes and template names are English (`/login`, `/invite`, `/imprint`, `/privacy`, `/edit/...`), only the text is German. The address of a page comes from its title as entered (`/4-ringe`). An old German address gives 404, with no redirect.
 - The content security policy forbids inline script and inline style. A value that varies per block (grid columns, alignment) comes from a class such as `grid--d3`, never from `style=`.
 - Every change of a page passes `requireLock` (a lock belongs to one login session). Every request that changes state passes `sameSiteOnly`. Tree changes also pass `checkSubtreeFree`.
 - Public photos are cached for one day, not as `immutable`: a CDN keeps a photo of a hidden page for that long. The origin answers 404 at once.

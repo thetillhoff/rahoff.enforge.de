@@ -15,10 +15,10 @@ var publicRoutes = map[string]bool{
 	"GET /static/":                       true,
 	"GET /robots.txt":                    true,
 	"GET /media/{id}/{file}":             true, // checks visibility itself
-	"GET /impressum":                     true,
-	"GET /datenschutz":                   true,
-	"GET /anmelden":                      true,
-	"GET /einladung":                     true, // the token is behind "#"
+	"GET /imprint":                       true,
+	"GET /privacy":                       true,
+	"GET /login":                         true,
+	"GET /invite":                        true, // the token is behind "#"
 	"GET /api/session":                   true, // answers 401 itself
 	"POST /api/webauthn/register/begin":  true, // needs an invite token
 	"POST /api/webauthn/register/finish": true,
@@ -40,7 +40,7 @@ func TestEveryRouteNeedsALoginUnlessListedAsPublic(t *testing.T) {
 		path = strings.NewReplacer("{id}", "1", "{kind}", "page", "{token}", "x").Replace(path)
 		rec := httptest.NewRecorder()
 		a.routes().ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader(`{}`)))
-		if rec.Code != 401 && !(rec.Code == 303 && rec.Header().Get("Location") == "/anmelden") {
+		if rec.Code != 401 && !(rec.Code == 303 && rec.Header().Get("Location") == "/login") {
 			t.Errorf("%s answers %d without a login", p, rec.Code)
 		}
 	}
