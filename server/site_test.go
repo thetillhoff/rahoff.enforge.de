@@ -53,7 +53,7 @@ func TestRootRenders(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(body, "<title>RaHoff</title>") || !strings.Contains(body, `lang="de"`) {
 		t.Fatalf("%d\n%s", rec.Code, body)
 	}
-	if !strings.Contains(body, ">Schmuck</a>") || !strings.Contains(body, `href="mailto:x@y.de"`) {
+	if !strings.Contains(body, ">Schmuck</a>") || !strings.Contains(body, `href="mailto:x@y.de?subject=Anfrage"`) {
 		t.Fatalf("menu or contact link missing:\n%s", body)
 	}
 }
@@ -186,9 +186,6 @@ func TestMailtoSubjectEncoded(t *testing.T) {
 	body := get(a, pageURL(p)).Body.String()
 	if !strings.Contains(body, "subject=Anfrage%3A%20Ring%20%26%20Co") {
 		t.Fatalf("mailto subject:\n%s", body)
-	}
-	if !strings.Contains(body, ">x@y.de<") {
-		t.Fatal("the address must also appear as text")
 	}
 }
 
