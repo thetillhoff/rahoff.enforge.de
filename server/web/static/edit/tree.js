@@ -31,17 +31,20 @@ function descendants(flat, id) {
 
 // ---- side panel
 
+// treeTab is the arrow at the screen edge that opens and closes the panel. It is always in view.
+export function treeTab(ctx) {
+  return h('button', { type: 'button', class: 'tree-tab', id: 'tree-toggle', 'aria-controls': 'tree-panel', onclick: () => ctx.setTree() });
+}
+
 export function treePanel(ctx) {
   const panel = h('aside', { id: 'tree-panel', class: 'tree-panel', 'aria-label': 'Seiten' });
   const list = h('div', { class: 'tree-body' });
   panel.append(
-    h('div', { class: 'tree-head' }, h('h2', {}, 'Seiten'),
-      h('button', { type: 'button', class: 'link-button', 'data-act': 'close' }, 'Schließen')),
+    h('h2', {}, 'Seiten'),
     list,
     h('button', { type: 'button', class: 'button button--plain', 'data-act': 'new' }, '＋ Neue Seite'));
   panel.addEventListener('click', (e) => {
     const act = e.target.dataset?.act;
-    if (act === 'close') ctx.setTree(false);
     if (act === 'new') newPageDialog(ctx);
   });
 
@@ -52,15 +55,17 @@ export function treePanel(ctx) {
       const li = h('li', { 'data-id': n.id });
       const row = h('div', { class: 'tree-row' });
       if (n.id !== 1) row.append(h('button', { type: 'button', class: 'tool tree-handle', 'aria-label': `${n.title} verschieben (ziehen)`, title: 'Zum Verschieben ziehen' }, '⠿'));
-      const link = h('a', { href: n.url, class: n.visible ? '' : 'is-hidden' }, n.id === 1 ? 'Startseite' : n.title);
+      const link = h('a', { href: n.url, class: n.visible ? '' : 'is-hidden', title: n.id === 1 ? 'Startseite' : n.title }, n.id === 1 ? 'Startseite' : n.title);
       if (n.id === ctx.pageId) link.setAttribute('aria-current', 'page');
       row.append(link);
       if (!n.visible && n.id !== 1) row.append(h('span', { class: 'badge' }, 'versteckt'));
       if (n.locked_by && !n.locked_by_me) row.append(h('span', { class: 'badge badge--lock' }, `${n.locked_by} bearbeitet`));
       li.append(row);
-      const ul = h('ul', { 'data-parent-id': n.id });
-      n.children.forEach((c) => ul.append(build(c)));
-      li.append(ul);
+      if (n.kind === 'category' || n.id === 1) { // only these take subpages, also by drag
+        const ul = h('ul', { 'data-parent-id': n.id });
+        n.children.forEach((c) => ul.append(build(c)));
+        li.append(ul);
+      }
       return li;
     };
     const root = h('ul', { class: 'tree-root', 'data-parent-id': '' }, build(tree));

@@ -22,11 +22,11 @@ export function chooseFiles(multiple, onPick) {
 }
 
 // uploadPhotos sends files with a progress status and returns the response, or null when it failed.
-export async function uploadPhotos(ctx, files, role) {
+export async function uploadPhotos(ctx, files, role, pageId = ctx.pageId) {
   uploads++;
   setStatus(`Lädt hoch … 0 %`);
   try {
-    const res = await upload(`/api/pages/${ctx.pageId}/photos?role=${role}`, files, (f) => setStatus(`Lädt hoch … ${Math.round(f * 100)} %`));
+    const res = await upload(`/api/pages/${pageId}/photos?role=${role}`, files, (f) => setStatus(`Lädt hoch … ${Math.round(f * 100)} %`));
     setStatus('Gespeichert');
     ctx.reportUpload(res);
     return res;

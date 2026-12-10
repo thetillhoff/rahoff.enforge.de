@@ -1,6 +1,6 @@
 {{define "photo"}}<img src="{{.URL}}" srcset="{{.Srcset}}" sizes="{{.Sizes}}" width="{{.W}}" height="{{.H}}" alt="{{.Alt}}" loading="lazy" decoding="async">{{end}}
 
-{{define "card"}}<a class="card" href="{{.URL}}">
+{{define "card"}}<a class="card" href="{{.URL}}" data-card-page="{{.ID}}">
   {{if .Cover}}{{template "photo" .Cover}}{{else}}<span class="card-empty" aria-hidden="true"></span>{{end}}
   <span class="card-title">{{.Title}}</span>
   {{if .Meta}}<span class="card-meta">{{.Meta}}</span>{{end}}

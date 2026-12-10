@@ -1,9 +1,11 @@
-// Edit controls for the blocks of a page: text, grid, card, banner and the shared block bar.
+// Edit controls for the blocks of a page: grid, card, banner and the shared block bar.
 
-import { $, $$, h, toast, askText } from './ui.js';
+import { $, $$, h, toast } from './ui.js';
 import { api, upload } from './api.js';
-import { save, track } from './draft.js';
-import { enhancePhotosBlock, chooseFiles } from './photos.js';
+import { save } from './draft.js';
+import { enhanceText } from './richtext.js';
+import { enhancePhotosBlock, chooseFiles, uploadPhotos } from './photos.js';
+import { acquire } from './lock.js';
 
 const LABELS = { banner: 'Banner', text: 'Text', photos: 'Fotos', grid: 'Raster', card: 'Karte' };
 const ADDABLE = [['text', 'Text'], ['banner', 'Banner'], ['photos', 'Fotos'], ['grid', 'Raster'], ['card', 'Karte']];
@@ -30,9 +32,12 @@ async function saveOrder(container, ctx) {
   await save('order:blocks', 'POST', `/api/pages/${ctx.pageId}/blocks/order`, { ids: blockIDs(container) }, container);
 }
 
+// The icon is decoration: the text beside it names the button.
+const icon = (char) => h('span', { class: 'icon', 'aria-hidden': 'true' }, char);
+
 function addBlockControl(ctx) {
   const select = h('select', { 'aria-label': 'Blocktyp', class: 'field' }, ADDABLE.map(([v, l]) => h('option', { value: v }, l)));
-  const button = h('button', { type: 'button', class: 'button button--plain' }, 'Block hinzufügen');
+  const button = h('button', { type: 'button', class: 'button button--add' }, icon('+'), 'Hinzufügen');
   button.addEventListener('click', async () => {
     try {
       const data = select.value === 'card' ? { page_id: ctx.pageId } : {};
@@ -42,7 +47,7 @@ function addBlockControl(ctx) {
       ctx.fail(err);
     }
   });
-  return h('div', { class: 'add-block' }, select, button);
+  return h('div', { class: 'add-block', role: 'group', 'aria-label': 'Block hinzufügen' }, select, button);
 }
 
 function enhanceBlock(section, ctx) {
@@ -50,16 +55,16 @@ function enhanceBlock(section, ctx) {
   const extra = [];
   const bar = h('div', { class: 'block-bar' },
     h('button', { type: 'button', class: 'block-handle', 'aria-label': `${LABELS[type]}-Block verschieben (ziehen)`, title: 'Zum Verschieben ziehen' }, '⠿'),
-    h('button', { type: 'button', class: 'link-button', 'data-act': 'up', 'aria-label': 'Block nach oben' }, '↑'),
-    h('button', { type: 'button', class: 'link-button', 'data-act': 'down', 'aria-label': 'Block nach unten' }, '↓'),
+    h('button', { type: 'button', class: 'tool', 'data-act': 'up' }, icon('↑'), 'Nach oben'),
+    h('button', { type: 'button', class: 'tool', 'data-act': 'down' }, icon('↓'), 'Nach unten'),
     h('span', { class: 'block-label' }, LABELS[type]),
     h('span', { class: 'block-extra' }),
-    h('button', { type: 'button', class: 'link-button', 'data-act': 'remove' }, 'Entfernen'));
+    h('button', { type: 'button', class: 'button button--danger', 'data-act': 'remove' }, icon('−'), 'Entfernen'));
   section.prepend(bar);
   const extras = $('.block-extra', bar);
 
   bar.addEventListener('click', async (e) => {
-    const act = e.target.dataset && e.target.dataset.act;
+    const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'up' || act === 'down') {
       const sib = act === 'up' ? section.previousElementSibling : section.nextElementSibling;
       if (!sib) return;
@@ -76,6 +81,29 @@ function enhanceBlock(section, ctx) {
   else if (type === 'card') enhanceCard(section, ctx);
   else if (type === 'banner') enhanceBanner(section, ctx);
   else if (type === 'photos') enhancePhotosBlock(section, ctx, extras);
+  if (type === 'grid' || type === 'card') enhanceCovers(section, ctx);
+}
+
+// The picture of a card belongs to the page behind it, so that page is locked for the change.
+// The lock ends with all others when the editor leaves this page.
+function enhanceCovers(section, ctx) {
+  for (const card of $$('a.card', section)) {
+    const pageId = Number(card.dataset.cardPage);
+    const title = $('.card-title', card).textContent;
+    const files = chooseFiles(false, async (picked) => {
+      if (!(await acquire(pageId))) return;
+      const res = await uploadPhotos(ctx, picked, 'custom', pageId);
+      if (!res?.photos.length) return;
+      try {
+        await api('PATCH', `/api/pages/${pageId}`, { cover_photo_id: res.photos[0].id });
+        toast('Titelbild gesetzt.');
+        await ctx.refresh();
+      } catch (err) { ctx.fail(err); }
+    });
+    const button = h('button', { type: 'button', class: 'button button--plain card-cover', 'aria-label': `Titelbild von ${title} ändern`, onclick: () => files.click() }, 'Titelbild ändern');
+    card.parentElement.classList.add('has-cover-tool');
+    card.after(button, files);
+  }
 }
 
 async function removeBlock(section, ctx) {
@@ -95,75 +123,6 @@ async function removeBlock(section, ctx) {
   } catch (err) {
     ctx.fail(err);
   }
-}
-
-// ---- text
-
-function cleanHTML(el) {
-  const copy = el.cloneNode(true);
-  const rename = (node, tag) => {
-    const n = document.createElement(tag);
-    while (node.firstChild) n.append(node.firstChild);
-    node.replaceWith(n);
-  };
-  copy.querySelectorAll('b').forEach((n) => rename(n, 'strong'));
-  copy.querySelectorAll('i').forEach((n) => rename(n, 'em'));
-  copy.querySelectorAll('div').forEach((n) => rename(n, 'p'));
-  copy.querySelectorAll('span').forEach((n) => n.replaceWith(...n.childNodes));
-  return copy.innerHTML;
-}
-
-function enhanceText(section, ctx) {
-  const prose = $('.prose', section);
-  const id = Number(section.dataset.blockId);
-  const key = `text:${id}`;
-  const path = `/api/blocks/${id}`;
-  prose.contentEditable = 'true';
-  prose.setAttribute('role', 'textbox');
-  prose.setAttribute('aria-multiline', 'true');
-  prose.setAttribute('aria-label', 'Text');
-  prose.dataset.placeholder = 'Text eingeben …';
-
-  let timer;
-  const body = () => ({ data: { html: cleanHTML(prose) } });
-  const flush = () => { clearTimeout(timer); save(key, 'PATCH', path, body(), section).then((r) => r && ctx.touched()); };
-  prose.addEventListener('input', () => {
-    track(key, 'PATCH', path, body(), section); // into localStorage at once: survives a crash
-    clearTimeout(timer);
-    timer = setTimeout(flush, 800);
-  });
-  prose.addEventListener('blur', () => { if (timer) flush(); });
-  prose.addEventListener('paste', (e) => {
-    e.preventDefault();
-    document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
-  });
-
-  const cmd = (name, arg) => () => { prose.focus(); document.execCommand(name, false, arg); prose.dispatchEvent(new Event('input')); };
-  const tool = (label, title, fn) => {
-    const b = h('button', { type: 'button', class: 'tool', 'aria-label': title, title }, label);
-    b.addEventListener('mousedown', (e) => e.preventDefault()); // keep the selection in the text
-    b.addEventListener('click', fn);
-    return b;
-  };
-  const link = async () => {
-    const sel = getSelection();
-    const range = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
-    const url = await askText('Link einfügen', 'Adresse (https://… oder mailto:…)', 'https://', 'Einfügen');
-    if (!url) return;
-    if (!/^(https?:\/\/|mailto:)/i.test(url)) { toast('Die Adresse muss mit https://, http:// oder mailto: beginnen.', { error: true }); return; }
-    prose.focus();
-    if (range) { sel.removeAllRanges(); sel.addRange(range); }
-    document.execCommand('createLink', false, url);
-    prose.dispatchEvent(new Event('input'));
-  };
-  const bar = h('div', { class: 'text-tools', role: 'toolbar', 'aria-label': 'Textformat' },
-    tool('Überschrift', 'Überschrift', cmd('formatBlock', 'h2')),
-    tool('Absatz', 'Normaler Absatz', cmd('formatBlock', 'p')),
-    tool('Fett', 'Fett', cmd('bold')),
-    tool('Kursiv', 'Kursiv', cmd('italic')),
-    tool('Liste', 'Aufzählung', cmd('insertUnorderedList')),
-    tool('Link', 'Link einfügen', link));
-  prose.before(bar);
 }
 
 // ---- grid
@@ -190,7 +149,7 @@ function preview(kind, d) {
 
 function enhanceGrid(section, ctx, extras) {
   const id = Number(section.dataset.blockId);
-  const toggle = h('button', { type: 'button', class: 'link-button', 'aria-expanded': 'false' }, 'Einstellungen');
+  const toggle = h('button', { type: 'button', class: 'button button--plain', 'aria-expanded': 'false' }, icon('⚙\uFE0E'), 'Einstellungen');
   extras.append(toggle);
   const panel = h('div', { class: 'settings', hidden: true });
   section.append(panel);

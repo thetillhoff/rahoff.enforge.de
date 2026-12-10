@@ -1,9 +1,7 @@
-// The bar at the top of the page in edit mode: title, visibility, tree, move, delete and the links to the other tools.
+// The bar at the top of the page in edit mode: title, visibility, move, delete and the links to the other tools.
 
-import { $, h, toast } from './ui.js';
-import { api } from './api.js';
+import { h } from './ui.js';
 import { save, hasUnsaved } from './draft.js';
-import { chooseFiles, uploadPhotos } from './photos.js';
 import { moveDialog, deleteDialog } from './tree.js';
 
 export function pageBar(ctx, page) {
@@ -24,24 +22,13 @@ export function pageBar(ctx, page) {
       const r = await save('visible', 'PATCH', `/api/pages/${ctx.pageId}`, { visible: visible.checked }, visible.parentElement);
       if (r) await ctx.refresh();
     });
-    const cover = chooseFiles(false, async (files) => {
-      const res = await uploadPhotos(ctx, files, 'custom');
-      if (res?.photos.length) {
-        try {
-          await api('PATCH', `/api/pages/${ctx.pageId}`, { cover_photo_id: res.photos[0].id });
-          toast('Titelbild gesetzt.');
-        } catch (err) { ctx.fail(err); }
-      }
-    });
     bar.append(
       h('label', { class: 'bar-field' }, 'Titel ', title),
       h('label', { class: 'bar-switch' }, visible, ' Sichtbar'),
-      h('button', { type: 'button', class: 'button button--plain', onclick: () => cover.click() }, 'Eigenes Titelbild hochladen'), cover,
       h('button', { type: 'button', class: 'button button--plain', onclick: () => moveDialog(ctx) }, 'Verschieben nach …'),
       h('button', { type: 'button', class: 'button button--danger', onclick: () => deleteDialog(ctx) }, 'Löschen'));
   }
   bar.append(
-    h('button', { type: 'button', class: 'button button--plain', id: 'tree-toggle', 'aria-controls': 'tree-panel', onclick: () => ctx.setTree() }, 'Seiten'),
     h('a', { class: 'button button--plain', href: '/edit/trash' }, 'Papierkorb'),
     h('a', { class: 'button button--plain', href: '/edit/visitors' }, 'Besucher'),
     h('a', { class: 'button button--plain', href: '/edit/users' }, 'Benutzer'),

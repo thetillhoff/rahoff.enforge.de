@@ -150,6 +150,14 @@ async function diag(page) {
   check('delete dialog lists all subpages and states the number', items === 8 && /8 Seiten löschen/.test(label), `${items} ${label}`);
   await page.click('dialog[open] button:has-text("Abbrechen")');
 
+  // 11. a list is a block of its own, not part of a paragraph
+  const listText = page.locator('.prose[contenteditable]').first();
+  await listText.click();
+  await page.keyboard.type('Liste');
+  await page.locator('.text-tools button:has-text("Aufzählung")').first().click();
+  const listHTML = await listText.evaluate((e) => e.innerHTML);
+  check('a list is not nested in a paragraph', /<ul>/.test(listHTML) && !/<p>\s*<ul>/.test(listHTML), listHTML);
+
   const real = errors.filter((e) => !/401|423/.test(e));
   check('no page errors', real.length === 0, real.join(' | '));
   await browser.close();

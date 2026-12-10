@@ -6,7 +6,7 @@ import * as draft from './draft.js';
 import { acquire, release } from './lock.js';
 import { enhanceBlocks } from './blocks.js';
 import { pageBar } from './pagebar.js';
-import { treePanel, flatTree } from './tree.js';
+import { treePanel, treeTab, flatTree } from './tree.js';
 
 const main = $('#main');
 const toggle = $('#edit-toggle');
@@ -70,7 +70,7 @@ const ctx = {
     const on = open ?? !document.body.classList.contains('tree-open');
     document.body.classList.toggle('tree-open', on);
     localStorage.setItem('rahoff:tree', on ? '1' : '0');
-    $('#tree-toggle')?.setAttribute('aria-expanded', String(on));
+    markTree(on);
     if (on && panel) panel.rerender();
   },
   async discardDraft() {
@@ -90,11 +90,19 @@ const ctx = {
   },
 };
 
+function markTree(on) {
+  const tab = $('#tree-toggle');
+  if (!tab) return;
+  tab.textContent = on ? '<' : '>';
+  tab.setAttribute('aria-expanded', String(on));
+  tab.setAttribute('aria-label', on ? 'Seiten ausblenden' : 'Seiten anzeigen');
+  tab.title = tab.getAttribute('aria-label');
+}
+
 async function enhance() {
   const { page } = await ctx.data();
   main.prepend(pageBar(ctx, page));
   enhanceBlocks(main, ctx);
-  $('#tree-toggle')?.setAttribute('aria-expanded', String(document.body.classList.contains('tree-open')));
   draft.setBase(page.updated_at);
 }
 
@@ -131,7 +139,7 @@ async function enter() {
   toggle.textContent = 'Bearbeiten beenden';
   draft.init(main.dataset.session, pageId, Number(main.dataset.updated), (err) => ctx.fail(err));
   panel = treePanel(ctx);
-  document.body.append(panel);
+  document.body.append(panel, treeTab(ctx));
   const open = localStorage.getItem('rahoff:tree');
   ctx.setTree(open === null ? window.matchMedia('(min-width: 70rem)').matches : open === '1');
   await enhance();

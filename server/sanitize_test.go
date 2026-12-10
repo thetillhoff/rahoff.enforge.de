@@ -35,7 +35,7 @@ func TestSanitizeStripsJavascriptHref(t *testing.T) {
 }
 
 func TestSanitizeKeepsAllowedTags(t *testing.T) {
-	in := `<h2>H</h2><p>a<br>b <strong>c</strong> <em>d</em></p><ul><li>x</li></ul><ol><li>y</li></ol><h3>h</h3>`
+	in := `<h2>H</h2><p>a<br>b <strong>c</strong> <em>d</em></p><ul><li>x</li></ul><ol><li>y</li></ol><h3>h</h3><h4>i</h4><p><u>u</u></p>`
 	if got := sanitizeHTML(in); got != in {
 		t.Fatalf("got %q", got)
 	}

@@ -19,6 +19,7 @@ type PhotoView struct {
 }
 
 type CardView struct {
+	ID               int64
 	URL, Title, Meta string
 	Cover            *PhotoView
 }
@@ -195,7 +196,7 @@ func (s *Store) countPieces(ctx context.Context, p Page) (int, error) {
 }
 
 func (s *Store) cardView(ctx context.Context, p Page, sizes string) (CardView, error) {
-	c := CardView{URL: pagePath(p), Title: p.Title}
+	c := CardView{ID: p.ID, URL: pagePath(p), Title: p.Title}
 	var err error
 	if c.Cover, err = s.coverView(ctx, p, 0, sizes); err != nil {
 		return c, err

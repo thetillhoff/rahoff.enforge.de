@@ -57,6 +57,7 @@ Each line: what, why, and what would reopen it. The design and plan documents ar
 - A public (https) origin accepts only requests whose last `X-Forwarded-For` entry is a Cloudflare address (`upstream.go`), so `CF-Connecting-IP` is trustworthy. The list of ranges is copied by hand: if visitors of one region get 403, compare it with cloudflare.com/ips. Reopen if the site leaves Cloudflare.
 - Changes save live, no publish step: simplest for a non-technical editor. Reopen if he wants to try a rearrangement and discard it.
 - Deleted pages, blocks and photos stay 30 days in the trash: he can undo a mistake himself, a backup restore needs the operator.
+- Text is stored as allowlisted HTML (`sanitize.go`), edited with the browser's `execCommand` and repaired by `tidy` (`richtext.js`); the editor sees the HTML read-only. Reopen an editor library if formatting faults come back.
 - Inquiries are a `mailto:` link: no mail setup and no stored form data.
 - Own server-side statistics, not Umami: Umami drops bots, and the visitor country comes from the Cloudflare header (the host runs through the Cloudflare proxy).
 - Passkeys require user verification: it worked with the same password manager on `manga-scraper`. Reopen if a device cannot sign in.
