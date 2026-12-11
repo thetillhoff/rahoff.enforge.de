@@ -13,6 +13,14 @@ docker exec rahoff /rahoff invite <name>    # print a one-time link to save a pa
 make down
 ```
 
+## Invite on the cluster
+
+```sh
+make invite NAME=<name>    # print a one-time invite link from the k8s deployment
+```
+
+The command needs the kubeconfig of the infra repo.
+
 ## Add a user or recover a lost passkey
 
 In edit mode, open "Benutzer": enter a name, create the invite and send the link. Every change on this page needs a confirmation with your own passkey. For other users the page offers:
