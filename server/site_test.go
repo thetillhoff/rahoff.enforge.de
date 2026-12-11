@@ -93,7 +93,7 @@ func TestHiddenPageVisibleForEditor(t *testing.T) {
 	a := newAuthApp(t)
 	p := mk(t, a.store, 1, "piece", "Geheim")
 	rec := get(a, pageURL(p), editorCookie(t, a))
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "versteckt") {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "unsichtbar") {
 		t.Fatalf("%d", rec.Code)
 	}
 }
@@ -149,6 +149,18 @@ func TestGridListsVisibleChildrenWithCount(t *testing.T) {
 	}
 	if strings.Contains(body, "Ring versteckt") {
 		t.Fatal("hidden page leaked")
+	}
+}
+
+func TestGridShowsHiddenPagesToEditorsOnly(t *testing.T) {
+	a := newAuthApp(t)
+	cat := visible(t, a.store, 1, "category", "Ringe")
+	mk(t, a.store, cat.ID, "piece", "Entwurf")
+	if body := get(a, pageURL(cat), editorCookie(t, a)).Body.String(); !strings.Contains(body, `class="card-hidden"`) {
+		t.Fatalf("editor must see the hidden card:\n%s", body)
+	}
+	if body := get(a, pageURL(cat)).Body.String(); strings.Contains(body, "Entwurf") {
+		t.Fatalf("hidden page leaked:\n%s", body)
 	}
 }
 

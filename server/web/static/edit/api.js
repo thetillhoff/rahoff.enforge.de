@@ -61,6 +61,7 @@ async function send(path, init) {
 }
 
 export async function api(method, path, body) {
+  let signedInAgain = false;
   for (;;) {
     const { res, body: json } = await send(path, {
       method,
@@ -69,7 +70,15 @@ export async function api(method, path, body) {
     });
     if (res.status === 401) {
       await askLogin();
+      signedInAgain = true;
       continue;
+    }
+    // The lock belonged to the old sign-in: take it again, once. A page that someone else holds stays refused.
+    if (signedInAgain && json.error === 'no_lock') {
+      signedInAgain = false;
+      const page = document.getElementById('main').dataset.pageId;
+      const lock = await send(`/api/pages/${page}/lock`, { method: 'POST' });
+      if (lock.res.ok) continue;
     }
     if (!res.ok) throw new ApiError(res.status, json);
     return json;

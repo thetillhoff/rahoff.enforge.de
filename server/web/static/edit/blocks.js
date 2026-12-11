@@ -6,6 +6,7 @@ import { save } from './draft.js';
 import { enhanceText } from './richtext.js';
 import { enhancePhotosBlock, chooseFiles, uploadPhotos } from './photos.js';
 import { acquire } from './lock.js';
+import { newPageDialog } from './tree.js';
 
 const LABELS = { banner: 'Banner', text: 'Text', photos: 'Fotos', grid: 'Raster', card: 'Karte' };
 const ADDABLE = [['text', 'Text'], ['banner', 'Banner'], ['photos', 'Fotos'], ['grid', 'Raster'], ['card', 'Karte']];
@@ -197,7 +198,20 @@ function enhanceGrid(section, ctx, extras) {
   };
   toggle.addEventListener('click', () => open(panel.hidden));
   if (ctx.keepOpen === id) open(true);
-  if (!$('ul', section)) section.append(h('p', { class: 'hint' }, 'Noch keine Einträge im Raster.'));
+  (async () => {
+    const page = await ctx.data();
+    const d = { desktop: 3, phone: 2, align: 'left', source: 'children', ...page.blocks.find((b) => b.id === id)?.data };
+    let list = $('ul.grid', section);
+    if (d.source === 'children' && page.page.kind === 'category') {
+      if (!list) {
+        list = h('ul', { class: `grid grid--d${d.desktop} grid--p${d.phone} grid--${d.align}` });
+        section.append(list);
+      }
+      list.append(h('li', {}, h('button', { type: 'button', class: 'new-card', onclick: () => newPageDialog(ctx) }, icon('+'), 'Neue Seite')));
+    } else if (!list) {
+      section.append(h('p', { class: 'hint' }, 'Noch keine Einträge im Raster.'));
+    }
+  })().catch((err) => ctx.fail(err));
 }
 
 // ---- card

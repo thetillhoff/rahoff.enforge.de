@@ -143,7 +143,7 @@ func (a *App) showPage(w http.ResponseWriter, r *http.Request, id int64) {
 		http.Redirect(w, r, want, http.StatusMovedPermanently)
 		return
 	}
-	blocks, err := a.store.blockViews(ctx, p)
+	blocks, err := a.store.blockViews(ctx, p, editor)
 	if err != nil {
 		http.Error(w, "internal server error", 500)
 		return

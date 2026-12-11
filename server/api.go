@@ -49,7 +49,7 @@ func (a *App) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrNotFound):
 		jsonError(w, 404, "not_found", "Das wurde nicht gefunden.")
 	case errors.Is(err, ErrRoot):
-		jsonError(w, 400, "root", "Die Startseite kann nicht verschoben, versteckt oder gelöscht werden.")
+		jsonError(w, 400, "root", "Die Startseite kann nicht verschoben, unsichtbar gemacht oder gelöscht werden.")
 	case errors.Is(err, ErrCycle):
 		jsonError(w, 400, "cycle", "Eine Seite kann nicht unter sich selbst liegen.")
 	case errors.Is(err, ErrInvalid):

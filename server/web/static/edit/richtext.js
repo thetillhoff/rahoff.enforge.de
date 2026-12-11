@@ -99,6 +99,7 @@ export function enhanceText(section, ctx) {
     saved = sel.getRangeAt(0).cloneRange();
     const at = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
     style.value = at.closest('h2, h3, h4')?.tagName.toLowerCase() || 'p';
+    unlink.hidden = !at.closest('a');
   };
   document.addEventListener('selectionchange', remember);
   const restore = () => {
@@ -137,6 +138,17 @@ export function enhanceText(section, ctx) {
     else run('createLink', url);
   };
 
+  const unlink = tool('Link entfernen', 'Link entfernen, der Text bleibt', () => {
+    const node = saved?.startContainer;
+    const a = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('a');
+    if (!a) return;
+    saved = document.createRange();
+    saved.selectNodeContents(a);
+    run('unlink');
+    unlink.hidden = true;
+  });
+  unlink.hidden = true;
+
   const view = h('button', { type: 'button', class: 'tool', 'aria-pressed': 'false' }, 'HTML anzeigen');
   view.addEventListener('click', async () => {
     source.hidden = !source.hidden;
@@ -153,6 +165,7 @@ export function enhanceText(section, ctx) {
     tool('• Aufzählung', 'Liste mit Punkten', () => run('insertUnorderedList')),
     tool('1. Nummerierung', 'Liste mit Nummern', () => run('insertOrderedList')),
     tool('Link', 'Link einfügen', link),
+    unlink,
     view);
   prose.before(bar);
   prose.after(source);

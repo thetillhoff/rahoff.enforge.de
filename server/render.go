@@ -21,6 +21,7 @@ type PhotoView struct {
 type CardView struct {
 	ID               int64
 	URL, Title, Meta string
+	Hidden           bool // only ever set for editors
 	Cover            *PhotoView
 }
 
@@ -219,7 +220,7 @@ func gridSizes(d, p int) string {
 	return fmt.Sprintf("(min-width: 44rem) calc(min(100vw, 72rem) / %d), calc(100vw / %d)", d, p)
 }
 
-func (s *Store) blockViews(ctx context.Context, p Page) ([]BlockView, error) {
+func (s *Store) blockViews(ctx context.Context, p Page, editor bool) ([]BlockView, error) {
 	blocks, err := s.blocks(ctx, p.ID)
 	if err != nil {
 		return nil, err
@@ -257,7 +258,7 @@ func (s *Store) blockViews(ctx context.Context, p Page) ([]BlockView, error) {
 				}
 			case "picked":
 				for _, id := range d.PageIDs {
-					c, ok, err := s.publicCard(ctx, id, sizes)
+					c, ok, err := s.shownCard(ctx, id, sizes, editor)
 					if err != nil {
 						return nil, err
 					}
@@ -266,7 +267,7 @@ func (s *Store) blockViews(ctx context.Context, p Page) ([]BlockView, error) {
 					}
 				}
 			default:
-				kids, err := s.children(ctx, p.ID, false)
+				kids, err := s.children(ctx, p.ID, editor)
 				if err != nil {
 					return nil, err
 				}
@@ -275,6 +276,7 @@ func (s *Store) blockViews(ctx context.Context, p Page) ([]BlockView, error) {
 					if err != nil {
 						return nil, err
 					}
+					c.Hidden = !k.Visible
 					g.Cards = append(g.Cards, c)
 				}
 			}
@@ -282,7 +284,7 @@ func (s *Store) blockViews(ctx context.Context, p Page) ([]BlockView, error) {
 		case BlockCard:
 			var d CardData
 			json.Unmarshal(b.Data, &d)
-			c, ok, err := s.publicCard(ctx, d.PageID, "(min-width: 44rem) 33vw, 100vw")
+			c, ok, err := s.shownCard(ctx, d.PageID, "(min-width: 44rem) 33vw, 100vw", editor)
 			if err != nil {
 				return nil, err
 			}
@@ -296,17 +298,18 @@ func (s *Store) blockViews(ctx context.Context, p Page) ([]BlockView, error) {
 	return out, nil
 }
 
-// publicCard returns the card of a page only when visitors can see that page.
-func (s *Store) publicCard(ctx context.Context, id int64, sizes string) (CardView, bool, error) {
+// shownCard returns the card of a page that the reader may see: visitors only public pages, editors all.
+func (s *Store) shownCard(ctx context.Context, id int64, sizes string, editor bool) (CardView, bool, error) {
 	pg, err := s.page(ctx, id)
 	if err != nil {
 		return CardView{}, false, nil
 	}
 	pub, err := s.isPublic(ctx, id)
-	if err != nil || !pub {
+	if err != nil || (!pub && (!editor || pg.DeletedAt != nil)) {
 		return CardView{}, false, err
 	}
 	c, err := s.cardView(ctx, pg, sizes)
+	c.Hidden = !pub
 	return c, err == nil, err
 }
 

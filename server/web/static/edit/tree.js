@@ -58,7 +58,7 @@ export function treePanel(ctx) {
       const link = h('a', { href: n.url, class: n.visible ? '' : 'is-hidden', title: n.id === 1 ? 'Startseite' : n.title }, n.id === 1 ? 'Startseite' : n.title);
       if (n.id === ctx.pageId) link.setAttribute('aria-current', 'page');
       row.append(link);
-      if (!n.visible && n.id !== 1) row.append(h('span', { class: 'badge' }, 'versteckt'));
+      if (!n.visible && n.id !== 1) row.append(h('span', { class: 'badge' }, 'unsichtbar'));
       if (n.locked_by && !n.locked_by_me) row.append(h('span', { class: 'badge badge--lock' }, `${n.locked_by} bearbeitet`));
       li.append(row);
       if (n.kind === 'category' || n.id === 1) { // only these take subpages, also by drag
@@ -121,7 +121,7 @@ export async function newPageDialog(ctx) {
     const created = await api('POST', '/api/pages', {
       parent_id: Number(parent.value), kind: $('input[name=kind]:checked', body).value, title: title.value.trim(),
     });
-    sessionStorage.setItem('rahoff:flash', JSON.stringify({ text: 'Neue Seite angelegt. Sie ist noch versteckt.' }));
+    sessionStorage.setItem('rahoff:flash', JSON.stringify({ text: 'Neue Seite angelegt. Sie ist noch unsichtbar.' }));
     location.href = created.url;
   } catch (err) { ctx.fail(err); }
 }
@@ -155,7 +155,7 @@ export async function deleteDialog(ctx) {
   const n = pages.length;
   const list = h('ul', { class: 'delete-list' }, pages.map((p) =>
     h('li', {}, h('a', { href: p.url, target: '_blank', rel: 'noopener' }, p.path),
-      ` (${p.photos} ${p.photos === 1 ? 'Foto' : 'Fotos'}${p.visible ? '' : ', versteckt'})`)));
+      ` (${p.photos} ${p.photos === 1 ? 'Foto' : 'Fotos'}${p.visible ? '' : ', unsichtbar'})`)));
   const first = pages[0];
   const v = await dialog({
     title: n === 1 ? `„${first.title}“ löschen?` : `„${first.title}“ und ${n - 1} ${n === 2 ? 'Unterseite' : 'Unterseiten'} löschen?`,
