@@ -14,7 +14,7 @@
 ## Known gaps
 
 - The automatic save after a new sign-in can overwrite a change that a second editor made in between.
-- The old `v0` branch holds photos of a ring "Germania" that the import does not include. The 5 photos are in `~/Pictures/germania-ring/`. Upload them in edit mode as a new page under "Ringe" and write the text: the old site has none.
+- The old site has a pendant "Silberscheibe Germania" and an intro text for the rings that the import does not include. Photos and texts are in `~/Pictures/germania-ring/` (`texte.md`). In edit mode: a new page under "Anhänger" (hidden until made visible) and a text on "Ringe".
 - The edit mode ran only in emulated phone and tablet browsers (320-1180 px, touch): no overflow and no script error. Real devices are not tested.
 - Small tap targets in edit mode: the "Seiten anzeigen" tab (28 px wide), the breadcrumb links (30 px high), the footer links (38 px). axe `label-content-name-mismatch` on edit pages (4-7 nodes).
 
