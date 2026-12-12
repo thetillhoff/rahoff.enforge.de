@@ -19,7 +19,7 @@ func get(a *App, path string, cookies ...*http.Cookie) *httptest.ResponseRecorde
 	return rec
 }
 
-func pageURL(p Page) string { return fmt.Sprintf("/%d-%s", p.ID, p.Slug) }
+func pageURL(p Page) string { return p.Path }
 
 func visible(t *testing.T, s *Store, parent int64, kind, title string) Page {
 	t.Helper()
@@ -58,17 +58,24 @@ func TestRootRenders(t *testing.T) {
 	}
 }
 
-func TestWrongSlugRedirects(t *testing.T) {
+func TestPageAddressIsItsPath(t *testing.T) {
 	a := newAuthApp(t)
-	p := visible(t, a.store, 1, "piece", "Silberring Trauer")
-	for _, path := range []string{fmt.Sprintf("/%d-falsch", p.ID), fmt.Sprintf("/%d", p.ID)} {
-		rec := get(a, path)
-		if rec.Code != 301 || rec.Header().Get("Location") != pageURL(p) {
-			t.Fatalf("%s: %d %q", path, rec.Code, rec.Header().Get("Location"))
-		}
+	schmuck := visible(t, a.store, 1, "category", "Schmuck")
+	ringe := visible(t, a.store, schmuck.ID, "category", "Ringe")
+	p := visible(t, a.store, ringe.ID, "piece", "Silberring Trauer")
+	if p.Path != "/schmuck/ringe/silberring-trauer" {
+		t.Fatalf("path %q", p.Path)
 	}
-	if rec := get(a, pageURL(p)); rec.Code != 200 {
+	if rec := get(a, p.Path); rec.Code != 200 {
 		t.Fatalf("canonical: %d", rec.Code)
+	}
+	if rec := get(a, p.Path+"/"); rec.Code != 301 || rec.Header().Get("Location") != p.Path {
+		t.Fatalf("trailing slash: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	for _, old := range []string{fmt.Sprintf("/%d-silberring-trauer", p.ID), "/silberring-trauer", "/ringe/silberring-trauer"} {
+		if rec := get(a, old); rec.Code != 404 {
+			t.Fatalf("%s: %d", old, rec.Code)
+		}
 	}
 }
 

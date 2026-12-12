@@ -66,10 +66,7 @@ type PageData struct {
 }
 
 func pagePath(p Page) string {
-	if p.ID == 1 {
-		return "/"
-	}
-	return fmt.Sprintf("/%d-%s", p.ID, p.Slug)
+	return p.Path
 }
 
 func mailtoURL(email, subject string) template.URL {

@@ -83,7 +83,11 @@ export function treePanel(ctx) {
             toast('Seite verschoben.');
           } catch (err) { ctx.fail(err); }
           render();
-          if (id === ctx.pageId) ctx.refresh();
+          // A move changes the address of the open page when it is the moved page or lies below it.
+          try {
+            const here = await api('GET', `/api/pages/${ctx.pageId}`);
+            if (here.url !== location.pathname) { history.replaceState(null, '', here.url); ctx.refresh(); }
+          } catch (err) { ctx.fail(err); }
         },
       });
     }
@@ -143,9 +147,9 @@ export async function moveDialog(ctx) {
   const target = $('input[name=target]:checked', body);
   if (v !== 'ok' || !target) return;
   try {
-    await api('POST', `/api/pages/${ctx.pageId}/move`, { parent_id: Number(target.value), position: 100000 });
+    const moved = await api('POST', `/api/pages/${ctx.pageId}/move`, { parent_id: Number(target.value), position: 100000 });
     sessionStorage.setItem('rahoff:flash', JSON.stringify({ text: 'Seite verschoben.' }));
-    location.reload();
+    location.href = moved.url;
   } catch (err) { ctx.fail(err); }
 }
 

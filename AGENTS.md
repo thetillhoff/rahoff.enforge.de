@@ -33,7 +33,7 @@ make down
 
 ## Rules
 
-- Fixed routes and template names are English (`/login`, `/invite`, `/imprint`, `/privacy`, `/edit/...`), only the text is German. The address of a page comes from its title as entered (`/4-ringe`). An old German address gives 404, with no redirect.
+- Fixed routes and template names are English (`/login`, `/invite`, `/imprint`, `/privacy`, `/edit/...`), only the text is German. The address of a page is its path of titles as entered (`/schmuck/ringe/eichenstein`), unique per level (`pages.path`, kept by `repath`). The first segment must not be a fixed route (`reservedTopSlugs` in `pages.go`: add a new top-level route there). An old address, also with an id, gives 404, with no redirect.
 - The content security policy forbids inline script and inline style. A value that varies per block (grid columns, alignment) comes from a class such as `grid--d3`, never from `style=`.
 - Every change of a page passes `requireLock` (a lock belongs to one login session). Every request that changes state passes `sameSiteOnly`. Tree changes also pass `checkSubtreeFree`.
 - Public photos are cached for one day, not as `immutable`: a CDN keeps a photo of a hidden page for that long. The origin answers 404 at once.
@@ -55,6 +55,7 @@ Each line: what, why, and what would reopen it. The design and plan documents ar
 - The invite token follows `#` in the link and travels only in a request body. Never put it in a path, query or log line.
 - Account rules follow the auth guide of the `microservice-architecture` skill.
 - A public (https) origin accepts only requests whose last `X-Forwarded-For` entry is a Cloudflare address (`upstream.go`), so `CF-Connecting-IP` is trustworthy. The list of ranges is copied by hand: if visitors of one region get 403, compare it with cloudflare.com/ips. Reopen if the site leaves Cloudflare.
+- A page address is its path of titles, stored in `pages.path` with a unique index, not the page id: readable links, and the path itself proves that a name is unique per level. Cost: a rename or move rewrites the paths of the subtree, and old links break. Reopen if links must survive renames.
 - Changes save live, no publish step: simplest for a non-technical editor. Reopen if he wants to try a rearrangement and discard it.
 - Deleted pages, blocks and photos stay 30 days in the trash: he can undo a mistake himself, a backup restore needs the operator.
 - Text is stored as allowlisted HTML (`sanitize.go`), edited with the browser's `execCommand` and repaired by `tidy` (`richtext.js`); the editor sees the HTML read-only. Reopen an editor library if formatting faults come back.

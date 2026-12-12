@@ -10,7 +10,7 @@ import (
 var publicRoutes = map[string]bool{
 	"/":                                  true, // the 404 page
 	"GET /{$}":                           true,
-	"GET /{idslug}":                      true,
+	"GET /{path...}":                     true,
 	"GET /healthz":                       true,
 	"GET /static/":                       true,
 	"GET /robots.txt":                    true,

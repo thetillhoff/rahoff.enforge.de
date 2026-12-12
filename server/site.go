@@ -7,7 +7,6 @@ import (
 	"html/template"
 	"net/http"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -102,26 +101,19 @@ func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusNotFound, "notfound", PageData{DocTitle: "Seite nicht gefunden – RaHoff", NoIndex: true})
 }
 
-var idSlug = regexp.MustCompile(`^([0-9]{1,18})(?:-.*)?$`)
-
 func (a *App) rootPage(w http.ResponseWriter, r *http.Request) {
-	a.showPage(w, r, 1)
+	p, err := a.store.page(r.Context(), 1)
+	if err != nil {
+		http.Error(w, "internal server error", 500)
+		return
+	}
+	a.showPage(w, r, p)
 }
 
 func (a *App) pageByAddress(w http.ResponseWriter, r *http.Request) {
-	m := idSlug.FindStringSubmatch(r.PathValue("idslug"))
-	if m == nil {
-		a.notFound(w, r)
-		return
-	}
-	id, _ := strconv.ParseInt(m[1], 10, 64)
-	a.showPage(w, r, id)
-}
-
-func (a *App) showPage(w http.ResponseWriter, r *http.Request, id int64) {
-	ctx := r.Context()
-	p, err := a.store.page(ctx, id)
-	if errors.Is(err, ErrNotFound) || (err == nil && p.DeletedAt != nil) {
+	// A trailing slash redirects to the canonical path below.
+	p, err := a.store.pageByPath(r.Context(), "/"+strings.TrimSuffix(r.PathValue("path"), "/"))
+	if errors.Is(err, ErrNotFound) {
 		a.notFound(w, r)
 		return
 	}
@@ -129,6 +121,12 @@ func (a *App) showPage(w http.ResponseWriter, r *http.Request, id int64) {
 		http.Error(w, "internal server error", 500)
 		return
 	}
+	a.showPage(w, r, p)
+}
+
+func (a *App) showPage(w http.ResponseWriter, r *http.Request, p Page) {
+	ctx := r.Context()
+	id := p.ID
 	_, editor := sessionFrom(ctx)
 	public, err := a.store.isPublic(ctx, id)
 	if err != nil {

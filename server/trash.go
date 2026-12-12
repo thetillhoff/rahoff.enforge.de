@@ -289,30 +289,44 @@ func (s *Store) restorePage(ctx context.Context, id int64) error {
 		return ErrNotFound
 	}
 	del := p.DeletedAt.Unix()
-	parent := int64(1)
+	parentPage, err := s.page(ctx, 1)
+	if err != nil {
+		return err
+	}
 	hide := true
 	if p.ParentID != nil {
 		par, err := s.page(ctx, *p.ParentID)
 		if err == nil && par.DeletedAt == nil {
-			parent, hide = par.ID, false
+			parentPage, hide = par, false
 		}
+	}
+	parent := parentPage.ID
+	_, path, err := childPath(parentPage, p.Title)
+	if err != nil {
+		return err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if err := pathFree(ctx, tx, path, id); err != nil {
+		return err
+	}
 	var pos int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM pages WHERE parent_id = ? AND deleted_at IS NULL`, parent).Scan(&pos); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE pages SET parent_id = ?, position = ? WHERE id = ?`, parent, pos, id); err != nil {
+		return err
+	}
+	if err := repath(ctx, tx, id, path); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
 WITH RECURSIVE sub(id) AS (
   SELECT ? UNION ALL SELECT c.id FROM pages c JOIN sub ON c.parent_id = sub.id WHERE c.deleted_at = ?
 ) UPDATE pages SET deleted_at = NULL, updated_at = ? WHERE id IN (SELECT id FROM sub)`, id, del, s.now().Unix()); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE pages SET parent_id = ?, position = ? WHERE id = ?`, parent, pos, id); err != nil {
 		return err
 	}
 	if hide {

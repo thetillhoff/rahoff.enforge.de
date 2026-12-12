@@ -11,13 +11,19 @@ import (
 var (
 	ErrCycle = errors.New("a page cannot move below itself")
 	ErrRoot  = errors.New("the start page cannot be moved, hidden or deleted")
+	// ErrPageNameTaken: the address (path) of the page is used by another page.
+	ErrPageNameTaken = errors.New("a page with this name exists on this level")
 )
+
+// reservedTopSlugs are the first path segments that belong to fixed routes.
+var reservedTopSlugs = map[string]bool{"edit": true, "api": true, "static": true, "media": true, "login": true, "invite": true, "imprint": true, "privacy": true, "healthz": true}
 
 type Page struct {
 	ID           int64
 	ParentID     *int64
 	Kind, Title  string
 	Slug         string
+	Path         string // absolute address, unique among live pages
 	Position     int
 	Visible      bool
 	CoverPhotoID *int64
@@ -30,14 +36,14 @@ type TreeNode struct {
 	Children []TreeNode
 }
 
-const pageColumns = `id, parent_id, kind, title, slug, position, visible, cover_photo_id, updated_at, deleted_at`
+const pageColumns = `id, parent_id, kind, title, slug, path, position, visible, cover_photo_id, updated_at, deleted_at`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
 func scanPage(r rowScanner) (Page, error) {
 	var p Page
 	var parent, cover, deleted sql.NullInt64
-	if err := r.Scan(&p.ID, &parent, &p.Kind, &p.Title, &p.Slug, &p.Position, &p.Visible, &cover, &p.UpdatedAt, &deleted); err != nil {
+	if err := r.Scan(&p.ID, &parent, &p.Kind, &p.Title, &p.Slug, &p.Path, &p.Position, &p.Visible, &cover, &p.UpdatedAt, &deleted); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Page{}, ErrNotFound
 		}
@@ -54,6 +60,68 @@ func scanPage(r rowScanner) (Page, error) {
 		p.DeletedAt = &t
 	}
 	return p, nil
+}
+
+func (s *Store) pageByPath(ctx context.Context, path string) (Page, error) {
+	return scanPage(s.db.QueryRowContext(ctx, `SELECT `+pageColumns+` FROM pages WHERE path = ? AND deleted_at IS NULL`, path))
+}
+
+// childPath is the address of a page with the given title below parent. It refuses a name that a fixed route owns.
+func childPath(parent Page, title string) (slug, path string, err error) {
+	slug = slugify(title)
+	if parent.ID == 1 {
+		if reservedTopSlugs[slug] {
+			return "", "", ErrPageNameTaken
+		}
+		return slug, "/" + slug, nil
+	}
+	return slug, parent.Path + "/" + slug, nil
+}
+
+// pathFree fails with ErrPageNameTaken when another live page has the path.
+func pathFree(ctx context.Context, tx *sql.Tx, path string, except int64) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM pages WHERE path = ? AND deleted_at IS NULL AND id <> ?`, path, except).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrPageNameTaken
+	}
+	return nil
+}
+
+// repath sets the path of the page and of every page below it, trashed ones included, from the slugs.
+func repath(ctx context.Context, tx *sql.Tx, id int64, path string) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE pages SET path = ? WHERE id = ?`, path, id); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, slug FROM pages WHERE parent_id = ?`, id)
+	if err != nil {
+		return err
+	}
+	type child struct {
+		id   int64
+		slug string
+	}
+	var kids []child
+	for rows.Next() {
+		var c child
+		if err := rows.Scan(&c.id, &c.slug); err != nil {
+			rows.Close()
+			return err
+		}
+		kids = append(kids, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, c := range kids {
+		if err := repath(ctx, tx, c.id, strings.TrimSuffix(path, "/")+"/"+c.slug); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) page(ctx context.Context, id int64) (Page, error) {
@@ -73,6 +141,10 @@ func (s *Store) createPage(ctx context.Context, parentID int64, kind, title stri
 	if parent.DeletedAt != nil {
 		return Page{}, ErrNotFound
 	}
+	slug, path, err := childPath(parent, title)
+	if err != nil {
+		return Page{}, err
+	}
 	var next int
 	if err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM pages WHERE parent_id = ? AND deleted_at IS NULL`, parentID).Scan(&next); err != nil {
@@ -83,9 +155,12 @@ func (s *Store) createPage(ctx context.Context, parentID int64, kind, title stri
 		return Page{}, err
 	}
 	defer tx.Rollback()
+	if err := pathFree(ctx, tx, path, 0); err != nil {
+		return Page{}, err
+	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO pages(parent_id, kind, title, slug, position, visible, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?)`,
-		parentID, kind, title, slugify(title), next, s.now().Unix())
+		`INSERT INTO pages(parent_id, kind, title, slug, path, position, visible, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)`,
+		parentID, kind, title, slug, path, next, s.now().Unix())
 	if err != nil {
 		return Page{}, err
 	}
@@ -148,15 +223,40 @@ func (s *Store) setTitle(ctx context.Context, id int64, title string) error {
 	if title == "" {
 		return invalid("empty title")
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE pages SET title = ?, slug = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
-		title, slugify(title), s.now().Unix(), id)
+	cur, err := s.page(ctx, id)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if cur.DeletedAt != nil {
 		return ErrNotFound
 	}
-	return nil
+	if id == 1 {
+		_, err = s.db.ExecContext(ctx, `UPDATE pages SET title = ?, updated_at = ? WHERE id = 1`, title, s.now().Unix())
+		return err
+	}
+	parent, err := s.page(ctx, *cur.ParentID)
+	if err != nil {
+		return err
+	}
+	slug, path, err := childPath(parent, title)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := pathFree(ctx, tx, path, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE pages SET title = ?, slug = ?, updated_at = ? WHERE id = ?`, title, slug, s.now().Unix(), id); err != nil {
+		return err
+	}
+	if err := repath(ctx, tx, id, path); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ancestors returns the chain from the root down to the parent of id.
@@ -271,11 +371,18 @@ func (s *Store) movePage(ctx context.Context, id, newParentID int64, position in
 			return ErrCycle
 		}
 	}
+	path := strings.TrimSuffix(np.Path, "/") + "/" + cur.Slug
+	if np.ID == 1 && reservedTopSlugs[cur.Slug] {
+		return ErrPageNameTaken
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if err := pathFree(ctx, tx, path, id); err != nil {
+		return err
+	}
 	siblings, err := childIDs(ctx, tx, newParentID, id)
 	if err != nil {
 		return err
@@ -288,6 +395,9 @@ func (s *Store) movePage(ctx context.Context, id, newParentID int64, position in
 	}
 	siblings = append(siblings[:position], append([]int64{id}, siblings[position:]...)...)
 	if _, err := tx.ExecContext(ctx, `UPDATE pages SET parent_id = ? WHERE id = ?`, newParentID, id); err != nil {
+		return err
+	}
+	if err := repath(ctx, tx, id, path); err != nil {
 		return err
 	}
 	if err := writePositions(ctx, tx, siblings); err != nil {

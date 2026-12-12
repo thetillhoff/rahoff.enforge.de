@@ -40,7 +40,7 @@ async function diag(page) {
   check('register with a passkey and land on the start page', (await page.title()) === 'RaHoff');
 
   // 2. turn edit mode on
-  await page.goto(BASE + '/4-eichenstein');
+  await page.goto(BASE + '/schmuck/ringe/eichenstein');
   await page.click('#edit-toggle');
   await page.waitForSelector('body.editing');
   check('edit mode starts and the page bar shows', (await page.locator('.page-bar').count()) === 1);
@@ -84,7 +84,7 @@ async function diag(page) {
   check('rotate saves the rotation', rotAfter === (rotBefore + 90) % 360, `${rotBefore} -> ${rotAfter}`);
 
   // 7. grid settings on the category page
-  await page.goto(BASE + '/3-ringe');
+  await page.goto(BASE + '/schmuck/ringe');
   await page.waitForSelector('body.editing');
   await page.locator('section.block[data-block-type="grid"] >> text=Einstellungen').click();
   await page.waitForSelector('.settings .previews');
@@ -95,7 +95,7 @@ async function diag(page) {
   check('both previews exist', (await page.locator('.preview-desktop').count()) === 1 && (await page.locator('.preview-phone').count()) === 1);
 
   // 8. the server refuses to answer, the browser closes: the change is still in localStorage and comes back
-  await page.goto(BASE + '/4-eichenstein');
+  await page.goto(BASE + '/schmuck/ringe/eichenstein');
   await page.waitForSelector('body.editing');
   await context.route('**/api/blocks/*', (route) => route.abort());
   const text = page.locator('.prose[contenteditable]').first();
@@ -114,7 +114,7 @@ async function diag(page) {
   const second = await cdp2.send('WebAuthn.addVirtualAuthenticator', { options: authOptions });
   for (const credential of credentials) await cdp2.send('WebAuthn.addCredential', { authenticatorId: second.authenticatorId, credential });
   page2.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  await page2.goto(BASE + '/4-eichenstein');
+  await page2.goto(BASE + '/schmuck/ringe/eichenstein');
   await page2.waitForSelector('dialog[open] >> text=Ungespeicherte Änderungen wiederherstellen?');
   check('the restore question appears', true);
   await page2.click('dialog[open] button:has-text("Wiederherstellen")');
@@ -141,7 +141,7 @@ async function diag(page) {
   // 10. tree panel and delete dialog
   await page.waitForSelector('#tree-panel a');
   check('tree panel lists the pages', (await page.locator('#tree-panel a').count()) >= 5);
-  await page.goto(BASE + '/3-ringe');
+  await page.goto(BASE + '/schmuck/ringe');
   await page.waitForSelector('body.editing');
   await page.click('button:has-text("Löschen")');
   await page.waitForSelector('dialog[open] .delete-list li');

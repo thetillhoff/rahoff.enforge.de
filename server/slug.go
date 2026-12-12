@@ -4,7 +4,7 @@ import "strings"
 
 var slugReplacer = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "ß", "ss")
 
-// slugify makes the readable part of a page address. The page id decides the lookup, not the slug.
+// slugify makes one segment of a page address (its path) from the title.
 func slugify(title string) string {
 	var b strings.Builder
 	dash := false

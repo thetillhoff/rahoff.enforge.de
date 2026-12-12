@@ -109,7 +109,7 @@ func (a *App) router() *router {
 	mux.Handle("GET /edit/users", a.requireUser(http.HandlerFunc(a.usersPage)))
 	mux.Handle("GET /edit/account", a.requireUser(http.HandlerFunc(a.accountPage)))
 	mux.HandleFunc("GET /{$}", a.rootPage)
-	mux.HandleFunc("GET /{idslug}", a.pageByAddress)
+	mux.HandleFunc("GET /{path...}", a.pageByAddress)
 
 	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) { a.authPage(w, r, "login") })
 	// The token follows "#" in the link, so no server or proxy log holds it.

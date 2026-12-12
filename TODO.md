@@ -18,7 +18,7 @@
 - The edit mode ran only in emulated phone and tablet browsers (320-1180 px, touch): no overflow and no script error. Real devices are not tested.
 - Small tap targets in edit mode: the "Seiten anzeigen" tab (28 px wide), the breadcrumb links (30 px high), the footer links (38 px). axe `label-content-name-mismatch` on edit pages (4-7 nodes).
 
-- `server/e2e/edit.js` needs seed data (pieces such as `/4-eichenstein`) that no command in the repo creates. After `rahoff import` that piece is `/9-eichenstein`.
+- `server/e2e/edit.js` needs seed data (the piece `/schmuck/ringe/eichenstein`). `rahoff import` creates it.
 - `frontend-verify` ran on the visitor pages, "Benutzer" and "Mein Konto" only. Run it on the edit pages and the other tool pages with a login (`--storage-state`).
 - Upload the original photos: the imported photos are about 450 px wide, which is too small for a banner.
 - The browser test (`server/e2e/edit.js`) does not cover crop, move dialog, force unlock and trash restore.

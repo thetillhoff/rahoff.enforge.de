@@ -52,6 +52,8 @@ func (a *App) fail(w http.ResponseWriter, err error) {
 		jsonError(w, 400, "root", "Die Startseite kann nicht verschoben, unsichtbar gemacht oder gelöscht werden.")
 	case errors.Is(err, ErrCycle):
 		jsonError(w, 400, "cycle", "Eine Seite kann nicht unter sich selbst liegen.")
+	case errors.Is(err, ErrPageNameTaken):
+		jsonError(w, 409, "name_taken", "Auf dieser Ebene gibt es schon eine Seite mit diesem Namen.")
 	case errors.Is(err, ErrInvalid):
 		writeJSON(w, 400, map[string]string{"error": "invalid", "message": "Die Eingabe ist ungültig.", "detail": err.Error()})
 	default:

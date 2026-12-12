@@ -14,7 +14,10 @@ export function pageBar(ctx, page) {
     title.addEventListener('change', async () => {
       if (!title.value.trim()) { title.value = page.title; return; }
       const r = await save('title', 'PATCH', `/api/pages/${ctx.pageId}`, { title: title.value.trim() }, title);
-      if (r) await ctx.refresh();
+      if (!r) { if (!hasUnsaved()) title.value = page.title; return; }
+      // The address follows the title.
+      history.replaceState(null, '', r.url);
+      await ctx.refresh();
     });
     const visible = h('input', { type: 'checkbox', role: 'switch' });
     visible.checked = page.visible;

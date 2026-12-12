@@ -175,3 +175,86 @@ func TestTreeIncludesHidden(t *testing.T) {
 		t.Fatalf("%+v", tree)
 	}
 }
+
+func TestPageNamesAreUniquePerLevel(t *testing.T) {
+	s := newTestStore(t)
+	a := mk(t, s, 1, "category", "Schmuck")
+	b := mk(t, s, 1, "category", "Bilder")
+	mk(t, s, a.ID, "piece", "Ring")
+	if _, err := s.createPage(bg, a.ID, "piece", "ring"); !errors.Is(err, ErrPageNameTaken) {
+		t.Fatalf("same name on one level: %v", err)
+	}
+	other := mk(t, s, b.ID, "piece", "Ring")
+	if other.Path != "/bilder/ring" {
+		t.Fatalf("same name on another level: %q", other.Path)
+	}
+	if err := s.movePage(bg, other.ID, a.ID, 0); !errors.Is(err, ErrPageNameTaken) {
+		t.Fatalf("move onto a taken name: %v", err)
+	}
+	third := mk(t, s, a.ID, "piece", "Kette")
+	if err := s.setTitle(bg, third.ID, "RING"); !errors.Is(err, ErrPageNameTaken) {
+		t.Fatalf("rename onto a taken name: %v", err)
+	}
+	if err := s.setTitle(bg, third.ID, "Kette"); err != nil {
+		t.Fatalf("same title again: %v", err)
+	}
+}
+
+func TestReservedTopLevelNames(t *testing.T) {
+	s := newTestStore(t)
+	if _, err := s.createPage(bg, 1, "category", "Edit"); !errors.Is(err, ErrPageNameTaken) {
+		t.Fatalf("create: %v", err)
+	}
+	a := mk(t, s, 1, "category", "Schmuck")
+	e := mk(t, s, a.ID, "piece", "Login")
+	if err := s.movePage(bg, e.ID, 1, 0); !errors.Is(err, ErrPageNameTaken) {
+		t.Fatalf("move: %v", err)
+	}
+	if _, err := s.createPage(bg, a.ID, "piece", "Edit"); err != nil {
+		t.Fatalf("a reserved name is fine below a page: %v", err)
+	}
+}
+
+func TestPathFollowsRenameAndMove(t *testing.T) {
+	s := newTestStore(t)
+	a := mk(t, s, 1, "category", "Schmuck")
+	r := mk(t, s, a.ID, "category", "Ringe")
+	p := mk(t, s, r.ID, "piece", "Eichenstein")
+	b := mk(t, s, 1, "category", "Bilder")
+	path := func(id int64) string { x, _ := s.page(bg, id); return x.Path }
+	if path(p.ID) != "/schmuck/ringe/eichenstein" {
+		t.Fatalf("%q", path(p.ID))
+	}
+	if err := s.setTitle(bg, a.ID, "Goldschmiede"); err != nil {
+		t.Fatal(err)
+	}
+	if path(p.ID) != "/goldschmiede/ringe/eichenstein" {
+		t.Fatalf("after rename: %q", path(p.ID))
+	}
+	if err := s.movePage(bg, r.ID, b.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if path(r.ID) != "/bilder/ringe" || path(p.ID) != "/bilder/ringe/eichenstein" {
+		t.Fatalf("after move: %q %q", path(r.ID), path(p.ID))
+	}
+	got, err := s.pageByPath(bg, "/bilder/ringe/eichenstein")
+	if err != nil || got.ID != p.ID {
+		t.Fatalf("lookup: %v %v", got.ID, err)
+	}
+}
+
+func TestRestoreRefusesTakenName(t *testing.T) {
+	s := newTestStore(t)
+	a := mk(t, s, 1, "category", "Schmuck")
+	p := mk(t, s, a.ID, "piece", "Ring")
+	if _, err := s.trashPage(bg, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	mk(t, s, a.ID, "piece", "Ring")
+	if err := s.restore(bg, "page", p.ID); !errors.Is(err, ErrPageNameTaken) {
+		t.Fatalf("restore onto a taken name: %v", err)
+	}
+	if _, err := s.pageByPath(bg, "/schmuck/ring"); err != nil {
+		t.Fatalf("the live page keeps its address: %v", err)
+	}
+}
