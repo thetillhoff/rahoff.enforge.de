@@ -14,8 +14,9 @@
 ## Known gaps
 
 - The automatic save after a new sign-in can overwrite a change that a second editor made in between.
-- The old `v0` branch holds photos of a ring "Germania" that the import does not include. Upload them in edit mode and write the text.
-- The reworked edit mode is not tested on a real phone or tablet.
+- The old `v0` branch holds photos of a ring "Germania" that the import does not include. The 5 photos are in `~/Pictures/germania-ring/`. Upload them in edit mode as a new page under "Ringe" and write the text: the old site has none.
+- The edit mode ran only in emulated phone and tablet browsers (320-1180 px, touch): no overflow and no script error. Real devices are not tested.
+- Small tap targets in edit mode: the "Seiten anzeigen" tab (28 px wide), the breadcrumb links (30 px high), the footer links (38 px). axe `label-content-name-mismatch` on edit pages (4-7 nodes).
 
 - `server/e2e/edit.js` needs seed data (pieces such as `/4-eichenstein`) that no command in the repo creates. After `rahoff import` that piece is `/9-eichenstein`.
 - `frontend-verify` ran on the visitor pages, "Benutzer" and "Mein Konto" only. Run it on the edit pages and the other tool pages with a login (`--storage-state`).
